@@ -4,8 +4,16 @@ import OddFrogPluginAPI
 
 public struct NoteStore: Sendable {
     public let directory: URL
-    public init(directory: URL) {
+    private let discard: @Sendable (URL) throws -> Void
+    /// `discard` moves a deleted note's file to the Trash unless replaced.
+    public init(directory: URL, discard: @escaping @Sendable (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }) {
         self.directory = directory
+        self.discard = discard
+    }
+    public func delete(id: String) throws -> NoteRecord {
+        let note = try read(id: id)
+        try discard(file(for: id))
+        return note
     }
     public func list() throws -> [NoteRecord] {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -91,6 +99,11 @@ public struct NotesService: Sendable {
                 throw RPCError("params", "A note can have up to \(NoteText.maximumLength) characters.")
             }
             return try .encode(store.write(id: write.id, text: write.text))
+        }
+        registry.register("notes.delete@1", activationRequired: true) { params, _ in
+            guard let id = params["id"].string else { throw RPCError("params", "A note ID is required.") }
+            let note = try store.delete(id: id)
+            return try .encode(PluginEffects(notification: "Moved to Trash: \(NoteText.title(of: note.text))", refreshQuery: true))
         }
         registry.register("notes.create@1", activationRequired: true) { params, _ in
             guard let text = params["text"].string, NoteText.isValid(text) else {

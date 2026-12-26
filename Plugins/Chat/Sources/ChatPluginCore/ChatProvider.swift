@@ -20,7 +20,8 @@ public enum ChatProvider {
                               subtitle: details.joined(separator: " · "), kind: "Chat",
                               symbol: "bubble.left.and.bubble.right",
                               primary: PluginAction(.callback, "open", payload: .object(["id": .string(conversation.id)]), title: "Open"),
-                              secondary: PluginAction(.callback, "delete", payload: .object(["id": .string(conversation.id)]), title: "Delete"))
+                              actions: [PluginAction(.callback, "delete", payload: .object(["id": .string(conversation.id)]),
+                                                     title: "Delete", shortcut: "alt+cmd+delete", staysOpen: true)])
         }
         return rows + [creation(filter)]
     }

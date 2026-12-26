@@ -119,6 +119,19 @@ struct DiceProviderTests {
         #expect(rows[0].primary == nil)
     }
 
+    @Test func rollingAgainRefreshesTheQuery() async throws {
+        let operation = ProviderOperation(id: "test", service: { _, _ in throw RPCError("test", "No host services.") }, emit: { _, _ in })
+        let row = try #require(DiceProvider.respond(to: "d6", die: { _ in 1 }).first)
+        let action = try #require(row.actions?.first)
+        #expect(action.staysOpen == true)
+        func activate(_ id: String) async throws -> PluginEffects {
+            try await DiceHandler().handle("activate", params: .object(["input": .encode(PluginActivation(actionID: id, payload: .null, item: row, argument: nil))]),
+                                           operation: operation).decode(PluginEffects.self)
+        }
+        #expect(try await activate(action.value).refreshQuery)
+        await #expect(throws: RPCError("action", "Unknown action: other")) { try await activate("other") }
+    }
+
     @Test func handlerRollsWithinTheDie() async throws {
         let handler = DiceHandler()
         let operation = ProviderOperation(id: "test", service: { _, _ in throw RPCError("test", "No host services.") },

@@ -15,6 +15,7 @@ public enum DiceProvider {
         return [PluginItem(id: "roll", title: total, subtitle: roll.breakdown, kind: "Dice", symbol: "dice",
                            primary: PluginAction(.copy, total),
                            secondary: PluginAction(.copy, "\(expression.text): \(roll.breakdown) = \(total)"),
-                           answer: true)]
+                           answer: true,
+                           actions: [PluginAction(.callback, "reroll", title: "Roll Again", shortcut: "alt+cmd+r", staysOpen: true)])]
     }
 }

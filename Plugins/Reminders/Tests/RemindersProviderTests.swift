@@ -165,6 +165,19 @@ struct RemindersProviderTests {
         #expect(response.items[0].subtitle?.hasSuffix(" · Inbox") == true)
     }
 
+    @Test func movingToTomorrowKeepsTheTimeAndSkipsWhatIsAlreadyThere() {
+        let items = respond(to: request(reminders: mixed + [reminder("all-day", "2026-09-09T00:00:00Z", allDay: true)])).items
+        func move(_ id: String) -> PluginAction? { items.first { $0.id == id }?.actions?.first }
+        #expect(move("overdue")?.value == "reminders.reschedule@1")
+        #expect(move("overdue")?.payload?["due"].number == date("2026-09-10T10:00:00Z").timeIntervalSince1970)
+        #expect(move("overdue")?.payload?["allDay"].bool == false)
+        for id in ["undated", "all-day"] {
+            #expect(move(id)?.payload?["due"].number == date("2026-09-10T00:00:00Z").timeIntervalSince1970)
+            #expect(move(id)?.payload?["allDay"].bool == true)
+        }
+        #expect(move("tomorrow") == nil)
+    }
+
     @Test func aSearchWithNoMatchesOffersToAddIt() {
         let response = respond(to: request("call the plumber", reminders: mixed))
         #expect(response.items[0].title == "call the plumber")

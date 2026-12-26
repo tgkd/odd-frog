@@ -92,7 +92,8 @@ public enum CalendarProvider {
             let title = event.title.trimmingCharacters(in: .whitespacesAndNewlines)
             return PluginItem(id: event.id, title: title.isEmpty ? "Untitled event" : title,
                               subtitle: details, kind: "Calendar",
-                              symbol: "calendar", primary: openCalendar, secondary: meeting)
+                              symbol: "calendar", primary: openCalendar, secondary: meeting,
+                              actions: meeting.map { [PluginAction(.copy, $0.value, title: "Copy Meeting Link", shortcut: "alt+cmd+c")] })
         }
         if items.isEmpty {
             let period = first == "tomorrow" ? "tomorrow" : (days == 1 ? "today" : "in the next \(days) days")

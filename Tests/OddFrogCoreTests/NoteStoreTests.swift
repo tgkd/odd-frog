@@ -92,6 +92,17 @@ struct NoteStoreTests {
         #expect(NoteText.title(of: try store.read(id: id).text) == "Untitled")
     }
 
+    @Test func deletingDiscardsTheFileAndReturnsTheNote() throws {
+        let root = try existing(); defer { try? FileManager.default.removeItem(at: root) }
+        let store = NoteStore(directory: root, discard: { try FileManager.default.removeItem(at: $0) })
+        let id = store.newID()
+        _ = try store.write(id: id, text: "Old")
+        #expect(try store.delete(id: id).text == "Old")
+        #expect(try !store.exists(id: id))
+        #expect(throws: RPCError("notes", "This note no longer exists.")) { try store.delete(id: id) }
+        #expect(throws: RPCError("params", "Invalid note ID.")) { try store.delete(id: "../x") }
+    }
+
     @Test func newIdentifiersAreLowercaseUUIDs() {
         let store = NoteStore(directory: temp())
         let id = store.newID()

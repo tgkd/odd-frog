@@ -119,6 +119,7 @@ public struct Hotkey: Sendable, Hashable {
         case "space": out += "Space"
         case "return", "enter": out += "↩"
         case "tab": out += "⇥"
+        case "delete", "backspace": out += "⌫"
         case "escape", "esc": out += "⎋"
         default: out += keyName.uppercased()
         }

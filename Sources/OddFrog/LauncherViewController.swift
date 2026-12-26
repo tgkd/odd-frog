@@ -63,6 +63,7 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
     /// The action is `nil` for the row's primary one.
     var onSubmit: ((LauncherItem, String?, PluginAction?) -> Void)?
     var onDismiss: (() -> Void)?
+    var isAvailable: (PluginAction) -> Bool = { _ in true }
     var onHeightChange: ((CGFloat) -> Void)?
     var onReveal: ((LauncherItem) -> Void)?
     var onSettings: (() -> Void)?
@@ -337,6 +338,7 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
     func refresh(keepSelection: Bool = false) {
         guard isViewLoaded else { return }
         let selectedID = keepSelection ? selectedItem?.id : nil
+        let selectedRow = keepSelection ? max(0, tableView.selectedRow) : 0
         let query = fullQuery
         results = pluginQuery?(query, items, weights, maxResults)
             ?? SearchEngine.search(query: query, items: items, weights: weights, maxResults: maxResults)
@@ -366,7 +368,7 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
         scrollView.isHidden = rows == 0
         separator.isHidden = rows == 0 && !showsEmptyState
         if rows > 0 {
-            let row = selectedID.flatMap { id in results.firstIndex { $0.item.id == id } } ?? 0
+            let row = selectedID.flatMap { id in results.firstIndex { $0.item.id == id } } ?? min(selectedRow, rows - 1)
             select(row: row)
         }
         updateHistoryStrip()
@@ -381,6 +383,13 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
         let row = tableView.selectedRow
         guard row >= 0, row < results.count else { return nil }
         return results[row].item
+    }
+
+    /// The selected row without the actions that cannot run now, such as quitting an app that is not running.
+    private var hintedItem: LauncherItem? {
+        guard case .plugin(var result)? = selectedItem else { return nil }
+        result.item.actions = result.item.actions?.filter(isAvailable)
+        return .plugin(result)
     }
 
     private func updateHints() {
@@ -411,7 +420,7 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
 
     private func showShortcutList() {
         guard let window = view.window, window.isVisible else { return }
-        let item = selectedItem
+        let item = hintedItem
         shortcutList.show(LauncherHint.all(for: item, opensPlugin: item.flatMap(pluginEntry(for:)) != nil,
                                            insidePlugin: activeTrigger != nil, rowCount: results.count), attachedTo: window)
     }
@@ -463,7 +472,8 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
             return
         }
         if case .plugin(let live) = result.item, live.item.primary == nil { return }
-        if case .plugin(let plugin) = result.item, let spec = plugin.item.argument, !spec.optional, result.argument == nil {
+        if case .plugin(let plugin) = result.item, let spec = plugin.item.argument, !spec.optional, result.argument == nil,
+           action?.usesArgument != false {
             fill(with: result.item)
             return
         }
@@ -479,7 +489,7 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
     }
 
     func handleRowShortcut(_ event: NSEvent) -> Bool {
-        guard let item = selectedItem, pluginEntry(for: item) == nil,
+        guard let item = hintedItem, pluginEntry(for: item) == nil,
               let action = item.result.item.action(keyCode: UInt32(event.keyCode), modifiers: HotkeyRecorder.carbonModifiers(event.modifierFlags)) else {
             return false
         }

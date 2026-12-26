@@ -74,7 +74,7 @@ are not listed. Flags search by region code and by English and local country nam
 ### Dice (Dice plugin)
 
 Type dice notation straight into the launcher, like the calculator: `d20`, `6d4+6`, `5d20+20`, `d%`.
-The row shows the total and every die, Return copies the total, the secondary action copies the whole
+The row shows the total and every die, Return copies the total, ⌥⌘R rolls again, the secondary action copies the whole
 roll. Advantage is `2d20kh1` or `max(d20, d20)`, disadvantage is `2d20kl1` or `min(d20, d20)`.
 `4d6kh3` keeps the best three of four, dropped dice are struck through. `+ - * /` and parentheses work,
 division rounds down, and `к` works in place of `d` (`2к6`). One expression rolls at most 100 dice
@@ -113,6 +113,9 @@ Settings › General › Shortcut hints turns the bar off; the keys keep working
 
 Hold ⌘ in the launcher to list every shortcut that works on the selected row. The list closes when you
 release ⌘, and it opens even when the bar is off.
+
+Deleting takes ⌥⌘⌫ in Clipboard, Chat and Notes; a deleted note goes to the Trash. ⌥⌘P pins a clipboard
+entry: it stays near the top, and neither the history limit nor Clear removes it.
 
 ### Notifications
 

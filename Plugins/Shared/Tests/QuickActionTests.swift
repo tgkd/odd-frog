@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import OddFrogPluginAPI
 @testable import OddFrogCore
 @testable import BundledFeatures
 
@@ -60,6 +61,7 @@ struct QuickActionTests {
         #expect(QuickAction.calculation(for: "2024-03", locale: locale)?.answersQuery == false)
         #expect(QuickAction.calculation(for: "1920x1080", locale: locale)?.answersQuery == false)
         #expect(FeatureProvider.quick(.calculation(input: "2+2", value: 4, kind: .arithmetic, locale: locale)).answer == true)
+        #expect(FeatureProvider.quick(.calculation(input: "2+2", value: 4, kind: .arithmetic, locale: locale)).secondary == PluginAction(.paste, "4"))
         #expect(FeatureProvider.quick(.calculation(input: "2024-03", value: 2021, kind: .arithmetic, locale: locale)).answer == nil)
     }
 

@@ -9,12 +9,16 @@ public enum NotesProvider {
         let matches = filter.isEmpty ? notes : notes.filter { $0.text.localizedStandardContains(filter) }
         let cap = max(1, min(request.maxResults, 50))
         let rows = matches.prefix(cap > 1 ? cap - 1 : 0).map { note in
+            let blank = note.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             let details = [dateLabel(note.modified, calendar: calendar, now: request.now), Note.snippet(of: note.text)]
                 .compactMap { $0 }
                 .filter { !$0.isEmpty }
             return PluginItem(id: note.id, title: Note.title(of: note.text),
                               subtitle: details.joined(separator: " · "), kind: "Note", symbol: "note.text",
-                              primary: PluginAction(.callback, "open", payload: .object(["id": .string(note.id)]), title: "Open"))
+                              primary: PluginAction(.callback, "open", payload: .object(["id": .string(note.id)]), title: "Open"),
+                              secondary: blank ? nil : PluginAction(.copy, note.text, title: "Copy Text"),
+                              actions: [PluginAction(.service, "notes.delete@1", payload: .object(["id": .string(note.id)]),
+                                                     title: "Move to Trash", shortcut: "alt+cmd+delete", staysOpen: true)])
         }
         return rows + [creation(filter)]
     }

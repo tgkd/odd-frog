@@ -5,4 +5,4 @@ api_version = 2
 keyword = "rem"
 mode = "persistent"
 activation = "exclusive"
-capabilities = ["reminders.read@1", "reminders.access@1", "reminders.complete@1", "reminders.create@1"]
+capabilities = ["reminders.read@1", "reminders.access@1", "reminders.complete@1", "reminders.reschedule@1", "reminders.create@1"]

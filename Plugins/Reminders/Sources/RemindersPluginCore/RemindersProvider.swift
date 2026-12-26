@@ -52,7 +52,8 @@ public enum RemindersProvider {
             return PluginItem(id: item.id, title: title.isEmpty ? "Untitled reminder" : title,
                               subtitle: details.joined(separator: " · "), kind: "Reminder",
                               symbol: "checklist", primary: openReminders,
-                              secondary: PluginAction(.service, "reminders.complete@1", payload: .object(["id": .string(item.id)]), title: "Complete"))
+                              secondary: PluginAction(.service, "reminders.complete@1", payload: .object(["id": .string(item.id)]), title: "Complete"),
+                              actions: postpone(item, to: start, calendar: calendar).map { [$0] })
         }
         if items.isEmpty {
             if !hasRange, !filter.isEmpty {
@@ -66,6 +67,20 @@ public enum RemindersProvider {
                             subtitle: "Press Return to open Reminders.", action: openReminders)
         }
         return items
+    }
+
+    /// Keeps the time of day. A reminder already due that day has nothing to move.
+    private static func postpone(_ item: ReminderItem, to day: Date, calendar: Calendar) -> PluginAction? {
+        if let due = item.due, calendar.isDate(due, inSameDayAs: day) { return nil }
+        let allDay = item.allDay || item.due == nil
+        var target = day
+        if !allDay, let due = item.due {
+            let time = calendar.dateComponents([.hour, .minute], from: due)
+            target = calendar.date(bySettingHour: time.hour ?? 0, minute: time.minute ?? 0, second: 0, of: day) ?? day
+        }
+        return PluginAction(.service, "reminders.reschedule@1",
+                            payload: .object(["id": .string(item.id), "due": .number(target.timeIntervalSince1970), "allDay": .bool(allDay)]),
+                            title: "Move to Tomorrow", shortcut: "alt+cmd+t", staysOpen: true)
     }
 
     private static func addItem(_ title: String, list: String?, prefix: String) -> PluginItem {

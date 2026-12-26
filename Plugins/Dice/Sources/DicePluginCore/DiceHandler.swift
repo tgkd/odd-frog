@@ -13,6 +13,12 @@ public actor DiceHandler: ProviderHandler {
         case "query":
             let input = try params["input"].decode(PluginQuery.self)
             return try .encode(DiceProvider.respond(to: input.query) { Int.random(in: 1...$0) })
+        case "activate":
+            let activation = try params["input"].decode(PluginActivation.self)
+            guard activation.actionID == "reroll" else {
+                throw RPCError("action", "Unknown action: \(activation.actionID)")
+            }
+            return try .encode(PluginEffects(refreshQuery: true))
         default:
             throw RPCError("method", "Unsupported method: \(method)")
         }

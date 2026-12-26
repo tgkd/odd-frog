@@ -29,6 +29,18 @@ struct LauncherHintTests {
         #expect(PluginAction(.paste, "x", title: "").displayTitle == "Paste")
     }
 
+    @Test func rowShortcutsShowDeleteAsAKeyCap() throws {
+        #expect(try Hotkey.rowShortcut("alt+cmd+delete").keyCaps == ["⌥", "⌘", "⌫"])
+        #expect(PluginAction(.quitApplication, "/Applications/Safari.app").displayTitle == "Quit")
+    }
+
+    @Test func onlyActionsThatTakeTheArgumentAskForIt() {
+        #expect(PluginAction(.execute, "/bin/echo", argv: ["{argument}"]).usesArgument)
+        #expect(PluginAction(.openURL, "https://example.com?q={query}").usesArgument)
+        #expect(PluginAction(.callback, "run").usesArgument)
+        #expect(!PluginAction(.reveal, "/tmp/script.sh").usesArgument)
+    }
+
     @Test func secondaryIsHiddenWhenItRepeatsThePrimary() {
         let run = PluginAction(.terminal, "ls")
         #expect(actions(item(run, run)) == ["↩ Run in Terminal"])

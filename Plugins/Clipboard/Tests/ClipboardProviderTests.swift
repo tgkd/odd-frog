@@ -101,7 +101,11 @@ struct ClipboardProviderTests {
                                               icons: ["b": "/tmp/clip/images/b-thumb.png"], storage: nil, failure: nil)
         #expect(items[0].primary == PluginAction(.paste, "Alpha"))
         #expect(items[1].primary == PluginAction(.callback, "paste-image", payload: .object(["id": .string("b")]), title: "Paste"))
-        #expect(items[0].secondary == PluginAction(.callback, "delete", payload: .object(["id": .string("a")]), title: "Delete"))
+        #expect(items[0].secondary == PluginAction(.copy, "Alpha"))
+        #expect(items[1].secondary == PluginAction(.callback, "copy-image", payload: .object(["id": .string("b")]), title: "Copy"))
+        #expect(items[0].actions?.map(\.value) == ["pin", "save-note", "delete"])
+        #expect(items[1].actions?.map(\.value) == ["pin", "delete"])
+        #expect(items[0].actions?.last?.shortcut == "alt+cmd+delete")
         #expect(items[0].symbol == "doc.on.clipboard")
         #expect(items[0].icon == nil)
         #expect(items[1].symbol == "photo")
@@ -128,9 +132,22 @@ struct ClipboardProviderTests {
     @Test func clearRowNamesWhereTheHistoryIsKept() {
         let memory = ClipboardProvider.respond(to: request(), access: .allowed, entries: [entry("a", "Alpha")],
                                                icons: [:], storage: nil, failure: nil)
-        #expect(memory.last?.subtitle == "Removes 1 entries kept in memory only. What is on the clipboard now stays.")
+        #expect(memory.last?.subtitle == "Removes 1 entries kept in memory only. Pinned entries and what is on the clipboard now stay.")
         let file = ClipboardProvider.respond(to: request(), access: .allowed, entries: [entry("a", "Alpha")],
                                              icons: [:], storage: URL(fileURLWithPath: "/tmp/clip"), failure: nil)
-        #expect(file.last?.subtitle == "Removes 1 entries saved unencrypted in /tmp/clip. What is on the clipboard now stays.")
+        #expect(file.last?.subtitle == "Removes 1 entries saved unencrypted in /tmp/clip. Pinned entries and what is on the clipboard now stay.")
+    }
+
+    @Test func pinnedEntriesFollowTheNewestAndAreNotCountedByClear() {
+        var pinned = entry("c", "Gamma"); pinned.pinned = true
+        let items = ClipboardProvider.respond(to: request(), access: .allowed, entries: [entry("a", "Alpha"), entry("b", "Beta"), pinned],
+                                              icons: [:], storage: nil, failure: nil)
+        #expect(items.map(\.id) == ["a", "c", "b", "clear"])
+        #expect(items[1].symbol == "pin")
+        #expect(items[1].subtitle?.hasPrefix("Pinned · ") == true)
+        #expect(items[1].actions?.first?.value == "unpin")
+        #expect(items.last?.subtitle?.hasPrefix("Removes 2 entries") == true)
+        let only = ClipboardProvider.respond(to: request(), access: .allowed, entries: [pinned], icons: [:], storage: nil, failure: nil)
+        #expect(only.map(\.id) == ["c"])
     }
 }

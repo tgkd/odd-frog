@@ -251,8 +251,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsWindow.defaultHotkeys = commandHotkeys
         controller.onSubmit = { [weak self] item, argument, action in
             guard let self else { return }
-            hidePanel()
+            if (action ?? item.result.item.primary)?.staysOpen != true { hidePanel() }
             executor.run(item, argument: argument, action: action)
+        }
+        controller.isAvailable = { action in
+            action.kind != .quitApplication || !ActionExecutor.runningApplications(action.value).isEmpty
         }
         controller.onDismiss = { [weak self] in self?.hidePanel() }
         controller.onRecordQuery = { [weak self] query in
@@ -1017,6 +1020,12 @@ extension AppDelegate {
             guard let id = params["id"].string, !id.isEmpty else { throw RPCError("params", "A reminder ID is required.") }
             let title = try await reminders.complete(id: id)
             return try .encode(PluginEffects(notification: "Completed: \(title)", refreshQuery: true))
+        }
+        registry.register("reminders.reschedule@1", activationRequired: true) { params, _ in
+            let change = try params.decode(ReminderReschedule.self)
+            guard !change.id.isEmpty else { throw RPCError("params", "A reminder ID is required.") }
+            let title = try await reminders.reschedule(change)
+            return try .encode(PluginEffects(notification: "Rescheduled: \(title)", refreshQuery: true))
         }
         registry.register("reminders.create@1", activationRequired: true) { params, _ in
             guard let draft = try? params.decode(ReminderDraft.self), draft.isValid() else {

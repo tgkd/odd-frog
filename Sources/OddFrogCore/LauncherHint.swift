@@ -65,6 +65,7 @@ extension PluginAction {
         case .copy: "Copy"
         case .paste: "Paste"
         case .openURL, .openPath, .openApplication: "Open"
+        case .quitApplication: "Quit"
         case .reveal: "Reveal in Finder"
         case .terminal: "Run in Terminal"
         case .execute, .service, .callback: "Run"

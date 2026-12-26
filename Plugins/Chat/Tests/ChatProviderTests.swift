@@ -36,7 +36,9 @@ struct ChatProviderTests {
         #expect(items[1].subtitle?.hasPrefix("Yesterday ") == true)
         #expect(items[2].subtitle == "Tue 1 Sep · 0 messages")
         #expect(items[0].primary == PluginAction(.callback, "open", payload: .object(["id": .string("a")]), title: "Open"))
-        #expect(items[0].secondary == PluginAction(.callback, "delete", payload: .object(["id": .string("a")]), title: "Delete"))
+        #expect(items[0].secondary == nil)
+        #expect(items[0].actions == [PluginAction(.callback, "delete", payload: .object(["id": .string("a")]),
+                                                  title: "Delete", shortcut: "alt+cmd+delete", staysOpen: true)])
         #expect(items[3].title == "New chat")
         #expect(items[3].subtitle == "Press Return to start a conversation.")
         #expect(items[3].symbol == "plus.bubble")

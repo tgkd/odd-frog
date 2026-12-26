@@ -88,7 +88,9 @@ public actor FeatureProvider: ProviderHandler {
     }
     public static func application(_ app: AppItem) -> PluginItem {
         PluginItem(id: app.url.path, title: app.name, icon: app.url.path, aliases: app.aliases,
-                   primary: PluginAction(.openApplication, app.url.path), secondary: PluginAction(.reveal, app.url.path), history: true)
+                   primary: PluginAction(.openApplication, app.url.path), secondary: PluginAction(.reveal, app.url.path), history: true,
+                   actions: [PluginAction(.copy, app.url.path, title: "Copy Path", shortcut: "alt+cmd+c"),
+                             PluginAction(.quitApplication, app.url.path, title: "Quit", shortcut: "alt+cmd+q")])
     }
     public static func command(_ command: CommandItem, shell: String) -> PluginItem {
         let primary: PluginAction, secondary: PluginAction, kind: String, symbol: String
@@ -131,17 +133,23 @@ public actor FeatureProvider: ProviderHandler {
         return PluginItem(id: script.url.path, title: script.title, subtitle: script.package.flatMap { $0.caseInsensitiveCompare(script.title) == .orderedSame ? nil : $0 }, kind: "Script",
                           symbol: "terminal", icon: script.icon.map { "text:" + $0 }, aliases: script.aliases,
                           argument: script.argument.map { PluginArgument(placeholder: $0.placeholder, optional: $0.optional) },
-                          primary: primary, secondary: terminal, history: true)
+                          primary: primary, secondary: terminal, history: true,
+                          actions: [PluginAction(.execute, "/usr/bin/open", argv: ["-t", script.url.path], title: "Edit Script", shortcut: "alt+cmd+e"),
+                                    PluginAction(.reveal, script.url.path, shortcut: "alt+cmd+r")])
     }
     public static func quick(_ quick: QuickAction) -> PluginItem {
         let action: PluginAction, symbol: String
+        var secondary: PluginAction?
         switch quick {
         case .calculation, .formatted: action = PluginAction(.copy, quick.copyText ?? ""); symbol = "plus.forwardslash.minus"
+            secondary = PluginAction(.paste, quick.copyText ?? "")
         case .temporal: action = PluginAction(.copy, quick.copyText ?? ""); symbol = "clock"
+            secondary = PluginAction(.paste, quick.copyText ?? "")
         case .openURL(let url), .webSearch(_, let url): action = PluginAction(.openURL, url.absoluteString); symbol = "magnifyingglass"
+            secondary = PluginAction(.copy, url.absoluteString, title: "Copy Link")
         case .terminal(let command): action = PluginAction(.terminal, command); symbol = "terminal"
         }
         return PluginItem(id: quick.id, title: quick.title, subtitle: quick.subtitle, kind: quick.kindLabel, symbol: symbol, primary: action,
-                          answer: quick.answersQuery ? true : nil)
+                          secondary: secondary, answer: quick.answersQuery ? true : nil)
     }
 }
