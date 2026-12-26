@@ -68,10 +68,11 @@ struct LauncherHintTests {
         #expect(try Hotkey.rowShortcut("ctrl+alt+shift+cmd+space").keyCaps == ["⌃", "⌥", "⇧", "⌘", "Space"])
     }
 
-    @Test func choosingNamesThePlainArrowsAndTheWayBack() {
-        let file = item(PluginAction(.openPath, "/a"))
-        let hints = LauncherHint.all(for: file, opensPlugin: false, insidePlugin: false, rowCount: 1, choosing: true).map(text)
-        #expect(hints == [["↩ Open", "⇥ Complete"], ["↑↓ Choose Action", "⌘K Close This List"], ["⌘, Odd Frog Settings", "esc Back"]])
+    @Test func theMenuHoldsOnlyWhatCanBeRun() {
+        let menu = RowCommand.menu(for: item(PluginAction(.openPath, "/a")), opensPlugin: false)
+        #expect(menu.map { text($0.map(\.hint)) } == [["↩ Open", "⇥ Complete"], ["⌘, Odd Frog Settings", "esc Close This List"]])
+        #expect(menu.last?.map(\.effect) == [.settings, .close])
+        #expect(RowCommand.menu(for: item(nil), opensPlugin: false).isEmpty)
     }
 
     @Test func commandsMatchTheFirstGroupAndStepsWrap() throws {

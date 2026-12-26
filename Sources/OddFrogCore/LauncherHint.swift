@@ -18,39 +18,50 @@ public struct LauncherHint: Sendable, Hashable {
         return hints
     }
 
+    static let settings = LauncherHint(["⌘", ","], "Odd Frog Settings")
+
     public static func exit(insidePlugin: Bool) -> LauncherHint {
         LauncherHint(["esc"], insidePlugin ? "Back" : "Close")
     }
 
-    /// Every shortcut that works now, grouped the way the shortcut list separates them. The selected row's
-    /// commands come first when there are any. `choosing` means ↑ and ↓ move through those commands.
-    public static func all(for item: LauncherItem?, opensPlugin: Bool, insidePlugin: Bool, rowCount: Int,
-                           choosing: Bool = false) -> [[LauncherHint]] {
+    /// Every shortcut that works now, grouped the way the list shown while ⌘ is held separates them.
+    public static func all(for item: LauncherItem?, opensPlugin: Bool, insidePlugin: Bool, rowCount: Int) -> [[LauncherHint]] {
         let row = RowCommand.all(for: item, opensPlugin: opensPlugin).map(\.hint)
         var list: [LauncherHint] = []
         if rowCount > 1 { list.append(LauncherHint(["⌘", "1–\(min(rowCount, 9))"], "Run Row by Number")) }
         if !row.isEmpty {
-            list.append(LauncherHint(choosing ? ["↑", "↓"] : ["⌘", "↑", "↓"], "Choose Action"))
-            list.append(LauncherHint(["⌘", "K"], choosing ? "Close This List" : "Keep This List Open"))
+            list.append(LauncherHint(["⌘", "↑", "↓"], "Choose Action"))
+            list.append(LauncherHint(["⌘", "K"], "Keep This List Open"))
         } else if rowCount > 1 {
             list += [LauncherHint(["⌘", "↑"], "First Row"), LauncherHint(["⌘", "↓"], "Last Row")]
         }
-        let app = [LauncherHint(["⌘", ","], "Odd Frog Settings"), exit(insidePlugin: insidePlugin || choosing)]
+        let app = [settings, exit(insidePlugin: insidePlugin)]
         return [row, list, app].filter { !$0.isEmpty }
     }
 }
 
-/// Something the selected row can do, as an entry of the shortcut list that ↑ and ↓ can reach.
+/// An entry of the list that ↑ and ↓ move through.
 public struct RowCommand: Sendable, Hashable {
     public enum Effect: Sendable, Hashable {
         case primary
         case action(PluginAction)
         case complete
         case customize
+        case settings
+        case close
     }
     public let hint: LauncherHint
     public let effect: Effect
 
+    /// Everything ↑ and ↓ can reach, in groups. Empty when the row can do nothing, so there is nothing to choose.
+    public static func menu(for item: LauncherItem?, opensPlugin: Bool) -> [[RowCommand]] {
+        let row = all(for: item, opensPlugin: opensPlugin)
+        guard !row.isEmpty else { return [] }
+        return [row, [RowCommand(hint: LauncherHint.settings, effect: .settings),
+                      RowCommand(hint: LauncherHint(["esc"], "Close This List"), effect: .close)]]
+    }
+
+    /// What the selected row itself can do.
     public static func all(for item: LauncherItem?, opensPlugin: Bool) -> [RowCommand] {
         let hints = LauncherHint.rowActions(for: item, opensPlugin: opensPlugin)
         guard let first = hints.first else { return [] }

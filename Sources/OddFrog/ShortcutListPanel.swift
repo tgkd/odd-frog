@@ -12,7 +12,9 @@ final class ShortcutListPanel: NSPanel {
     private let clip = NSView()
     private(set) var groups: [[LauncherHint]] = []
     private var rows: [ShortcutRow] = []
-    /// A row of the first group was clicked. Clicks land only while one of them is selected.
+    /// The tallest size since the list opened. It keeps the top edge in place when the list gets shorter.
+    private var reservedHeight: CGFloat = 0
+    /// A row was clicked. Clicks land only while one is selected.
     var onPick: ((Int) -> Void)?
 
     init() {
@@ -61,11 +63,15 @@ final class ShortcutListPanel: NSPanel {
         for (index, row) in rows.enumerated() { row.isSelected = index == selected }
         clip.layoutSubtreeIfNeeded()
         let size = stack.fittingSize
-        setFrame(NSRect(origin: origin(for: size, below: parent), size: size), display: true)
+        reservedHeight = max(reservedHeight, size.height)
+        var origin = origin(for: NSSize(width: size.width, height: reservedHeight), below: parent)
+        origin.y += reservedHeight - size.height
+        setFrame(NSRect(origin: origin, size: size), display: true)
         if self.parent == nil { parent.addChildWindow(self, ordered: .above) }
     }
 
     func hide() {
+        reservedHeight = 0
         parent?.removeChildWindow(self)
         orderOut(nil)
     }
@@ -93,11 +99,9 @@ final class ShortcutListPanel: NSPanel {
             }
             for hint in group {
                 let row = ShortcutRow(hint)
-                if index == 0 {
-                    let position = rows.count
-                    row.onClick = { [weak self] in self?.onPick?(position) }
-                    rows.append(row)
-                }
+                let position = rows.count
+                row.onClick = { [weak self] in self?.onPick?(position) }
+                rows.append(row)
                 stack.addArrangedSubview(row)
             }
             if index < groups.count - 1, let last = stack.arrangedSubviews.last { stack.setCustomSpacing(4, after: last) }
