@@ -50,6 +50,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             executor.terminal = TerminalChoice(values: settings.plugins.first { $0.id == TerminalChoice.pluginID }?.values)
             plugins.showsEntriesWhenEmpty = settings.launcher.showPlugins
             notifier.isOn = settings.notifications.enabled
+            controller.showsHints = settings.launcher.showHints
+            settingsWindow.update(launcher: settings.launcher, notifications: settings.notifications)
             if settings.notifications.enabled && !oldValue.notifications.enabled {
                 notifier.requestAuthorizationIfNeeded()
             }
@@ -304,6 +306,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             var updated = settings
             updated.launcher.inputSource = id
+            applySettings(updated, persist: true)
+        }
+        settingsWindow.onHints = { [weak self] on in
+            guard let self else { return }
+            var updated = settings
+            updated.launcher.showHints = on
             applySettings(updated, persist: true)
         }
     }

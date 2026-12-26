@@ -140,9 +140,12 @@ public struct Settings: Codable, Sendable, Equatable {
         public var showPlugins: Bool
         /// Keyboard input source the launcher selects while it is open, such as `com.apple.keylayout.ABC`.
         public var inputSource: String?
+        /// Shows the shortcuts for the selected row along the bottom of the launcher.
+        public var showHints: Bool
 
-        public init(showPlugins: Bool = true, inputSource: String? = nil) {
+        public init(showPlugins: Bool = true, inputSource: String? = nil, showHints: Bool = true) {
             self.showPlugins = showPlugins
+            self.showHints = showHints
             let trimmed = inputSource?.trimmingCharacters(in: .whitespaces) ?? ""
             self.inputSource = trimmed.isEmpty ? nil : trimmed
         }
@@ -150,13 +153,15 @@ public struct Settings: Codable, Sendable, Equatable {
         enum CodingKeys: String, CodingKey {
             case showPlugins = "show_plugins"
             case inputSource = "input_source"
+            case showHints = "show_hints"
         }
 
         public init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             self.init(
                 showPlugins: try container.decodeIfPresent(Bool.self, forKey: .showPlugins) ?? true,
-                inputSource: try container.decodeIfPresent(String.self, forKey: .inputSource)
+                inputSource: try container.decodeIfPresent(String.self, forKey: .inputSource),
+                showHints: try container.decodeIfPresent(Bool.self, forKey: .showHints) ?? true
             )
         }
     }

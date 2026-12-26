@@ -51,6 +51,11 @@ struct GeneralPaneView: View {
                     Text("Switches to this keyboard layout while the launcher is open and back when it closes.")
                 }
 
+                Toggle(isOn: Binding(get: { model.hintsOn }, set: { model.setHints($0) })) {
+                    Text("Shortcut hints")
+                    Text("Shows what the keys do to the selected row at the bottom of the launcher.")
+                }
+
                 LabeledContent {
                     Button("Reset") { model.resetPlacement() }
                         .disabled(!model.hasCustomPlacement)

@@ -102,6 +102,12 @@ layouts by hand while the launcher is open, Odd Frog keeps your choice. The sett
 `[launcher] input_source = "com.apple.keylayout.ABC"` in `settings.toml`; the list shows only the
 layouts enabled in System Settings › Keyboard › Text Input.
 
+### Shortcut hints
+
+The bottom of the launcher shows what the keys do to the selected row, such as ⌘↩ for Reveal in Finder.
+Settings › General › Shortcut hints turns the bar off; the keys keep working. The setting is
+`[launcher] show_hints = false` in `settings.toml`.
+
 ### Notifications
 
 Odd Frog posts macOS notifications under its own name: the output of `silent` scripts when they

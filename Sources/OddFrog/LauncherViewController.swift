@@ -41,6 +41,12 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
         }
     }
     var maxResults = 8 { didSet { refresh(keepSelection: true) } }
+    var showsHints = true {
+        didSet {
+            guard showsHints != oldValue else { return }
+            refresh(keepSelection: true)
+        }
+    }
     private(set) var results: [RankedItem] = []
     /// Plugins the field can enter; set by the host whenever plugins or their triggers change.
     var pluginEntries: [(package: PluginPackage, trigger: PluginTrigger)] = []
@@ -357,8 +363,8 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
             select(row: row)
         }
         updateHistoryStrip()
-        hintSeparator.isHidden = rows == 0
-        hintBar.isHidden = rows == 0
+        hintSeparator.isHidden = rows == 0 || !showsHints
+        hintBar.isHidden = rows == 0 || !showsHints
         updateHints()
         onHeightChange?(preferredHeight)
     }
