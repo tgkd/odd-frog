@@ -8,7 +8,8 @@ final class LauncherPanel: NSPanel {
     var onKeyEquivalent: ((NSEvent) -> Bool)?
     /// ⌘ together with another modifier: the selected row's own actions.
     var onRowShortcut: ((NSEvent) -> Bool)?
-    /// ⌘ alone went down (`true`), or it was released or the panel closed (`false`).
+    var onClose: (() -> Void)?
+    /// ⌘ alone went down (`true`) or was released (`false`).
     var onCommandHold: ((Bool) -> Void)?
     /// A shortcut was typed, or another modifier joined, while ⌘ is down.
     var onCommandUsed: (() -> Void)?
@@ -107,7 +108,7 @@ final class LauncherPanel: NSPanel {
     }
 
     func dismiss() {
-        onCommandHold?(false)
+        onClose?()
         guard isVisible else { return }
         orderOut(nil)
     }

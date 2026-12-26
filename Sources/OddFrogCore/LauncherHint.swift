@@ -22,28 +22,62 @@ public struct LauncherHint: Sendable, Hashable {
         LauncherHint(["esc"], insidePlugin ? "Back" : "Close")
     }
 
-    /// Every shortcut that works now, grouped the way the list shown while ⌘ is held separates them.
-    public static func all(for item: LauncherItem?, opensPlugin: Bool, insidePlugin: Bool, rowCount: Int) -> [[LauncherHint]] {
-        let actions = rowActions(for: item, opensPlugin: opensPlugin)
-        var row = actions
-        if !actions.isEmpty {
-            if !opensPlugin {
-                row += (item?.result.item.actions ?? []).compactMap { action in
-                    guard let shortcut = action.shortcut, let hotkey = try? Hotkey.rowShortcut(shortcut) else { return nil }
-                    return LauncherHint(hotkey.keyCaps, action.displayTitle)
-                }
-            }
-            row.append(LauncherHint(["⇥"], "Complete"))
-            if item?.result.catalog == true, !opensPlugin { row.append(LauncherHint(["⌘", "I"], "Alias and Hotkey")) }
-        }
+    /// Every shortcut that works now, grouped the way the shortcut list separates them. The selected row's
+    /// commands come first when there are any. `choosing` means ↑ and ↓ move through those commands.
+    public static func all(for item: LauncherItem?, opensPlugin: Bool, insidePlugin: Bool, rowCount: Int,
+                           choosing: Bool = false) -> [[LauncherHint]] {
+        let row = RowCommand.all(for: item, opensPlugin: opensPlugin).map(\.hint)
         var list: [LauncherHint] = []
-        if rowCount > 1 {
-            list = [LauncherHint(["⌘", "1–\(min(rowCount, 9))"], "Run Row by Number"),
-                    LauncherHint(["⌘", "↑"], "First Row"),
-                    LauncherHint(["⌘", "↓"], "Last Row")]
+        if rowCount > 1 { list.append(LauncherHint(["⌘", "1–\(min(rowCount, 9))"], "Run Row by Number")) }
+        if !row.isEmpty {
+            list.append(LauncherHint(choosing ? ["↑", "↓"] : ["⌘", "↑", "↓"], "Choose Action"))
+            list.append(LauncherHint(["⌘", "K"], choosing ? "Close This List" : "Keep This List Open"))
+        } else if rowCount > 1 {
+            list += [LauncherHint(["⌘", "↑"], "First Row"), LauncherHint(["⌘", "↓"], "Last Row")]
         }
-        let app = [LauncherHint(["⌘", ","], "Odd Frog Settings"), exit(insidePlugin: insidePlugin)]
+        let app = [LauncherHint(["⌘", ","], "Odd Frog Settings"), exit(insidePlugin: insidePlugin || choosing)]
         return [row, list, app].filter { !$0.isEmpty }
+    }
+}
+
+/// Something the selected row can do, as an entry of the shortcut list that ↑ and ↓ can reach.
+public struct RowCommand: Sendable, Hashable {
+    public enum Effect: Sendable, Hashable {
+        case primary
+        case action(PluginAction)
+        case complete
+        case customize
+    }
+    public let hint: LauncherHint
+    public let effect: Effect
+
+    public static func all(for item: LauncherItem?, opensPlugin: Bool) -> [RowCommand] {
+        let hints = LauncherHint.rowActions(for: item, opensPlugin: opensPlugin)
+        guard let first = hints.first else { return [] }
+        var commands = [RowCommand(hint: first, effect: .primary)]
+        if !opensPlugin, let row = item?.result.item {
+            if hints.count > 1, let secondary = row.secondary {
+                commands.append(RowCommand(hint: hints[1], effect: .action(secondary)))
+            }
+            for action in row.actions ?? [] {
+                guard let shortcut = action.shortcut, let hotkey = try? Hotkey.rowShortcut(shortcut) else { continue }
+                commands.append(RowCommand(hint: LauncherHint(hotkey.keyCaps, action.displayTitle), effect: .action(action)))
+            }
+        }
+        commands.append(RowCommand(hint: LauncherHint(["⇥"], "Complete"), effect: .complete))
+        if item?.result.catalog == true, !opensPlugin {
+            commands.append(RowCommand(hint: LauncherHint(["⌘", "I"], "Alias and Hotkey"), effect: .customize))
+        }
+        return commands
+    }
+
+    /// The command `offset` steps from `current`, wrapping around. Without a current one, ↓ starts at the top and ↑ at the bottom.
+    public static func step(_ offset: Int, from current: RowCommand?, in commands: [RowCommand]) -> RowCommand? {
+        guard !commands.isEmpty else { return nil }
+        guard let current, let index = commands.firstIndex(of: current) else {
+            return offset < 0 ? commands.last : commands.first
+        }
+        return commands[((index + offset) % commands.count + commands.count) % commands.count]
     }
 }
 

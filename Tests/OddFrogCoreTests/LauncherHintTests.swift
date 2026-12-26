@@ -19,7 +19,7 @@ struct LauncherHintTests {
         let file = item(PluginAction(.openPath, "/a"), PluginAction(.reveal, "/a"))
         #expect(actions(file) == ["↩ Open", "⌘↩ Reveal in Finder"])
         #expect(all(file) == [["↩ Open", "⌘↩ Reveal in Finder", "⇥ Complete"],
-                              ["⌘1–3 Run Row by Number", "⌘↑ First Row", "⌘↓ Last Row"],
+                              ["⌘1–3 Run Row by Number", "⌘↑↓ Choose Action", "⌘K Keep This List Open"],
                               ["⌘, Odd Frog Settings", "esc Back"]])
     }
 
@@ -68,7 +68,31 @@ struct LauncherHintTests {
         #expect(try Hotkey.rowShortcut("ctrl+alt+shift+cmd+space").keyCaps == ["⌃", "⌥", "⇧", "⌘", "Space"])
     }
 
+    @Test func choosingNamesThePlainArrowsAndTheWayBack() {
+        let file = item(PluginAction(.openPath, "/a"))
+        let hints = LauncherHint.all(for: file, opensPlugin: false, insidePlugin: false, rowCount: 1, choosing: true).map(text)
+        #expect(hints == [["↩ Open", "⇥ Complete"], ["↑↓ Choose Action", "⌘K Close This List"], ["⌘, Odd Frog Settings", "esc Back"]])
+    }
+
+    @Test func commandsMatchTheFirstGroupAndStepsWrap() throws {
+        let secondary = PluginAction(.reveal, "/a")
+        let copy = PluginAction(.copy, "/a", title: "Copy Path", shortcut: "alt+cmd+c")
+        let row = PluginItem(id: "a", title: "A", primary: PluginAction(.openPath, "/a"), secondary: secondary, actions: [copy])
+        let file = LauncherItem.plugin(PluginResult(pluginID: "files", item: row, catalog: true))
+        let commands = RowCommand.all(for: file, opensPlugin: false)
+        #expect(commands.map(\.effect) == [.primary, .action(secondary), .action(copy), .complete, .customize])
+        #expect(text(commands.map(\.hint)) == all(file).first)
+        #expect(RowCommand.step(1, from: nil, in: commands) == commands.first)
+        #expect(RowCommand.step(-1, from: nil, in: commands) == commands.last)
+        #expect(RowCommand.step(1, from: commands.last, in: commands) == commands.first)
+        #expect(RowCommand.step(-1, from: commands[0], in: commands) == commands.last)
+        #expect(RowCommand.step(1, from: nil, in: []) == nil)
+        #expect(RowCommand.all(for: file, opensPlugin: true).map(\.effect) == [.primary, .complete])
+        #expect(RowCommand.all(for: item(nil), opensPlugin: false).isEmpty)
+    }
+
     @Test func statusRowHasNoRowActions() {
+        #expect(all(item(nil))[0] == ["⌘1–3 Run Row by Number", "⌘↑ First Row", "⌘↓ Last Row"])
         #expect(actions(item(nil)).isEmpty)
         #expect(all(item(nil), rowCount: 1) == [["⌘, Odd Frog Settings", "esc Back"]])
         #expect(all(nil, insidePlugin: false, rowCount: 0) == [["⌘, Odd Frog Settings", "esc Close"]])

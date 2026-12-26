@@ -1,7 +1,7 @@
 import AppKit
 import OddFrogCore
 
-/// Every shortcut that works now, shown next to the launcher while ⌘ is held.
+/// Every shortcut that works now, shown next to the launcher while ⌘ is held or until a command is chosen.
 /// A child window rather than an `NSPopover`: the launcher closes when it stops being key, and this never takes key.
 @MainActor
 final class ShortcutListPanel: NSPanel {
@@ -11,6 +11,9 @@ final class ShortcutListPanel: NSPanel {
     private let stack = NSStackView()
     private let clip = NSView()
     private(set) var groups: [[LauncherHint]] = []
+    private var rows: [ShortcutRow] = []
+    /// A row of the first group was clicked. Clicks land only while one of them is selected.
+    var onPick: ((Int) -> Void)?
 
     init() {
         super.init(contentRect: .zero, styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: true)
@@ -26,8 +29,8 @@ final class ShortcutListPanel: NSPanel {
 
         stack.orientation = .vertical
         stack.alignment = .width
-        stack.spacing = 6
-        stack.edgeInsets = NSEdgeInsets(top: 12, left: 14, bottom: 12, right: 14)
+        stack.spacing = 0
+        stack.edgeInsets = NSEdgeInsets(top: 8, left: 6, bottom: 8, right: 6)
         let glass = NSGlassEffectView()
         glass.cornerRadius = Self.cornerRadius
         glass.contentView = stack
@@ -49,11 +52,13 @@ final class ShortcutListPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
-    func show(_ groups: [[LauncherHint]], attachedTo parent: NSWindow) {
+    func show(_ groups: [[LauncherHint]], selected: Int?, attachedTo parent: NSWindow) {
         if groups != self.groups || stack.arrangedSubviews.isEmpty {
             self.groups = groups
             rebuild()
         }
+        ignoresMouseEvents = selected == nil
+        for (index, row) in rows.enumerated() { row.isSelected = index == selected }
         clip.layoutSubtreeIfNeeded()
         let size = stack.fittingSize
         setFrame(NSRect(origin: origin(for: size, below: parent), size: size), display: true)
@@ -78,34 +83,77 @@ final class ShortcutListPanel: NSPanel {
 
     private func rebuild() {
         for view in stack.arrangedSubviews { view.removeFromSuperview() }
+        rows = []
         for (index, group) in groups.enumerated() {
             if index > 0 {
                 let separator = NSBox()
                 separator.boxType = .separator
                 stack.addArrangedSubview(separator)
+                stack.setCustomSpacing(4, after: separator)
             }
-            for hint in group { stack.addArrangedSubview(row(hint)) }
+            for hint in group {
+                let row = ShortcutRow(hint)
+                if index == 0 {
+                    let position = rows.count
+                    row.onClick = { [weak self] in self?.onPick?(position) }
+                    rows.append(row)
+                }
+                stack.addArrangedSubview(row)
+            }
+            if index < groups.count - 1, let last = stack.arrangedSubviews.last { stack.setCustomSpacing(4, after: last) }
+        }
+    }
+}
+
+@MainActor
+private final class ShortcutRow: NSView {
+    private let label: NSTextField
+    private let keys: KeyCaps
+    var onClick: (() -> Void)?
+    var isSelected = false {
+        didSet {
+            guard isSelected != oldValue else { return }
+            label.textColor = isSelected ? .alternateSelectedControlTextColor : .labelColor
+            keys.isSelected = isSelected
+            needsDisplay = true
         }
     }
 
-    private func row(_ hint: LauncherHint) -> NSView {
-        let label = NSTextField(labelWithString: hint.title)
+    init(_ hint: LauncherHint) {
+        label = NSTextField(labelWithString: hint.title)
+        keys = KeyCaps(hint.keys)
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.cornerRadius = 7
+        layer?.cornerCurve = .continuous
         label.font = ContentFont.current.font(.body)
         label.setContentCompressionResistancePriority(.required, for: .horizontal)
-        let keys = KeyCaps(hint.keys)
-        let row = NSView()
         for view in [label, keys] {
             view.translatesAutoresizingMaskIntoConstraints = false
-            row.addSubview(view)
+            addSubview(view)
         }
         NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: row.leadingAnchor),
+            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
             keys.leadingAnchor.constraint(greaterThanOrEqualTo: label.trailingAnchor, constant: 24),
-            keys.trailingAnchor.constraint(equalTo: row.trailingAnchor),
-            keys.topAnchor.constraint(equalTo: row.topAnchor),
-            keys.bottomAnchor.constraint(equalTo: row.bottomAnchor),
-            label.centerYAnchor.constraint(equalTo: row.centerYAnchor),
+            trailingAnchor.constraint(equalTo: keys.trailingAnchor, constant: 8),
+            keys.topAnchor.constraint(equalTo: topAnchor, constant: 3),
+            bottomAnchor.constraint(equalTo: keys.bottomAnchor, constant: 3),
+            label.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
-        return row
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        layer?.backgroundColor = isSelected ? NSColor.selectedContentBackgroundColor.cgColor : nil
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
+    override func mouseDown(with event: NSEvent) {}
+    override func mouseUp(with event: NSEvent) {
+        if bounds.contains(convert(event.locationInWindow, from: nil)) { onClick?() }
     }
 }

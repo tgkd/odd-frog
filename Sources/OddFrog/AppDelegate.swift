@@ -280,6 +280,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.onKeyEquivalent = { [weak self] event in self?.controller.handleKeyEquivalent(event) ?? false }
         panel.onRowShortcut = { [weak self] event in self?.controller.handleRowShortcut(event) ?? false }
         panel.onCommandHold = { [weak self] held in self?.controller.commandHeld(held) }
+        panel.onClose = { [weak self] in self?.controller.closeShortcutList() }
         panel.onCommandUsed = { [weak self] in self?.controller.commandUsed() }
         controller.onHeightChange = { [weak self] height in
             guard let self, panel.isVisible else { return }

@@ -3,6 +3,11 @@ import AppKit
 /// A shortcut drawn as one filled cap per key.
 @MainActor
 final class KeyCaps: NSStackView {
+    /// On the accent-colored background of a selected row.
+    var isSelected = false {
+        didSet { for case let cap as KeyCap in arrangedSubviews { cap.isSelected = isSelected } }
+    }
+
     init(_ keys: [String]) {
         super.init(frame: .zero)
         orientation = .horizontal
@@ -16,13 +21,21 @@ final class KeyCaps: NSStackView {
 
 @MainActor
 private final class KeyCap: NSView {
+    private let label: NSTextField
+    var isSelected = false {
+        didSet {
+            label.textColor = isSelected ? .alternateSelectedControlTextColor : .labelColor
+            needsDisplay = true
+        }
+    }
+
     init(_ key: String) {
+        label = NSTextField(labelWithString: key)
         super.init(frame: .zero)
         wantsLayer = true
         layer?.cornerRadius = 5
         layer?.cornerCurve = .continuous
         let font = ContentFont.current.font(.subheadline)
-        let label = NSTextField(labelWithString: key)
         label.font = font
         label.textColor = .labelColor
         label.alignment = .center
@@ -48,6 +61,8 @@ private final class KeyCap: NSView {
     override var wantsUpdateLayer: Bool { true }
 
     override func updateLayer() {
-        layer?.backgroundColor = NSColor.secondarySystemFill.cgColor
+        layer?.backgroundColor = isSelected
+            ? NSColor.alternateSelectedControlTextColor.withAlphaComponent(0.2).cgColor
+            : NSColor.secondarySystemFill.cgColor
     }
 }

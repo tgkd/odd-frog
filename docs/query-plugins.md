@@ -172,7 +172,8 @@ only call it `Run`.
 A row can offer more than two actions in `actions`, an array of actions that each also carry a `shortcut`
 such as `alt+cmd+c`. A shortcut needs `cmd` and at least one of `alt`, `ctrl` or `shift`, because the
 launcher and text editing use ⌘ alone, and it must be unique within the row; anything else is a protocol
-error. The launcher lists these actions with their keys while ⌘ is held. They work only on a row with a
+error. The launcher lists these actions with their keys while ⌘ is held or after ⌘K,
+where the arrows can also pick one. They work only on a row with a
 `primary` action.
 
 An action with `staysOpen: true` leaves the launcher open. Use it for an action that changes the list,
