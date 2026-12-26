@@ -273,6 +273,7 @@ import OddFrogPluginAPI
         let applicable = packages.filter { $0.isEnabled(settings: settings) && $0.query(from: query, settings: settings) != nil }
         let exclusive = applicable.filter { $0.manifest.activation == .exclusive }
         let providers = exclusive.isEmpty ? applicable : exclusive
+        let maxResults = exclusive.compactMap(\.manifest.maxResults).reduce(maxResults, max)
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let rooted: [(package: PluginPackage, limit: Int)] = exclusive.isEmpty && !trimmed.isEmpty ? enabled.compactMap {
             guard $0.manifest.activation == .exclusive, $0.query(from: query, settings: settings) == nil,
@@ -354,7 +355,8 @@ import OddFrogPluginAPI
             let input = PluginQuery(query: package.query(from: query, settings: settings) ?? query, fullQuery: query, maxResults: limit, root: root)
             let output = try await perform("query", package: package, params: .encode(input), timeout: .seconds(2))
             let items = try output.decode([PluginItem].self)
-            guard items.count <= 50 else { throw RPCError("protocol", "Query returned more than 50 rows.") }
+            let rowLimit = max(50, package.manifest.maxResults ?? 0)
+            guard items.count <= rowLimit else { throw RPCError("protocol", "Query returned more than \(rowLimit) rows.") }
             try validateItems(items, package: package)
             guard token == queryGeneration, packageToken == generation, !Task.isCancelled else { return }
             live[id] = wrap(Array(items.prefix(limit)), package: package, catalog: false)
@@ -480,7 +482,21 @@ import OddFrogPluginAPI
         guard Set(items.map(\.id)).count == items.count, items.allSatisfy({ !$0.id.isEmpty && !$0.title.isEmpty }) else {
             throw RPCError("protocol", "Provider returned empty or duplicate item IDs/titles.")
         }
-        for item in items { for action in [item.primary, item.secondary].compactMap({ $0 }) { try validate(action, package: package) } }
+        for item in items {
+            for action in [item.primary, item.secondary].compactMap({ $0 }) + (item.actions ?? []) { try validate(action, package: package) }
+            try validateShortcuts(item.actions ?? [])
+        }
+    }
+    private func validateShortcuts(_ actions: [PluginAction]) throws {
+        var used: Set<[UInt32]> = []
+        for action in actions {
+            let hotkey: Hotkey
+            do { hotkey = try Hotkey.rowShortcut(action.shortcut ?? "") }
+            catch { throw RPCError("protocol", "Invalid row action shortcut '\(action.shortcut ?? "")': \(error).") }
+            guard used.insert([hotkey.keyCode, hotkey.modifiers]).inserted else {
+                throw RPCError("protocol", "Duplicate row action shortcut '\(action.shortcut ?? "")'.")
+            }
+        }
     }
     private func validate(_ view: PluginView, package: PluginPackage) throws {
         guard !view.id.isEmpty, !view.title.isEmpty else {

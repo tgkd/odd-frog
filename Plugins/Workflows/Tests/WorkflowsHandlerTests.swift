@@ -124,7 +124,7 @@ struct WorkflowsHandlerTests {
         let row = try #require(try await query(handler, context).first)
         #expect(row.id == runID)
         #expect(row.subtitle == "review review · step 2 waiting · Return continues the review")
-        #expect(row.primary == PluginAction(.callback, "continue", payload: payload))
+        #expect(row.primary == PluginAction(.callback, "continue", payload: payload, title: "Continue"))
         let saved = try await activate(handler, context, "save", payload: payload, text: "Edited\nbody")
         #expect(saved.notification == nil && saved.view == nil)
         let continued = try await activate(handler, context, "continue", payload: payload)
@@ -200,7 +200,7 @@ struct WorkflowRowsTests {
         #expect(rows.map(\.id) == ["running", "interrupted", "cancelled", "failed", "finished", "error:/tmp/flows/bad.toml"])
         let byID = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) })
         #expect(byID["running"]?.subtitle == "draft done · post running · tell waiting · Return cancels")
-        #expect(byID["running"]?.primary == PluginAction(.callback, "cancel", payload: .object(["run": .string("running")])))
+        #expect(byID["running"]?.primary == PluginAction(.callback, "cancel", payload: .object(["run": .string("running")]), title: "Cancel Run"))
         #expect(byID["running"]?.multiline == true)
         #expect(byID["finished"]?.subtitle == "Finished · draft done · post done · 2 min 5 s")
         #expect(byID["finished"]?.primary == nil)
@@ -221,8 +221,8 @@ struct WorkflowRowsTests {
         let payload: JSONValue = .object(["run": .string("paused")])
         #expect(row.subtitle == "draft done · review review · post waiting · Return continues the review")
         #expect(row.symbol == "pause.circle")
-        #expect(row.primary == PluginAction(.callback, "continue", payload: payload))
-        #expect(row.secondary == PluginAction(.callback, "cancel", payload: payload))
+        #expect(row.primary == PluginAction(.callback, "continue", payload: payload, title: "Continue"))
+        #expect(row.secondary == PluginAction(.callback, "cancel", payload: payload, title: "Cancel Run"))
         #expect(row.multiline == true)
     }
 

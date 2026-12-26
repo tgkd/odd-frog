@@ -12,6 +12,7 @@ final class SettingsWindowController: NSWindowController {
     var onHotkey: ((Hotkey) -> Void)?
     var onNotifications: ((Bool) -> Void)?
     var onInputSource: ((String?) -> Void)?
+    var onHints: ((Bool) -> Void)?
     var links: [CommandItem] = []
     /// Item hotkeys declared in config, shown in the Items pane until an override replaces them.
     var defaultHotkeys: [String: Hotkey] {
@@ -59,6 +60,7 @@ final class SettingsWindowController: NSWindowController {
         general.showNotifications(settings.notifications.enabled)
         general.refreshNotificationAccess()
         general.showInputSource(settings.launcher.inputSource)
+        general.showHints(settings.launcher.showHints)
         let revealing = itemsPane.show(items: items, revealing: id)
         NSApp.activate(ignoringOtherApps: true)
         showWindow(nil)
@@ -82,6 +84,13 @@ final class SettingsWindowController: NSWindowController {
         appearancePane.show(appearance)
     }
 
+    /// The Items pane saves its whole copy of the settings, so a stale copy would undo changes made in General.
+    func update(launcher: OddFrogCore.Settings.Launcher, notifications: OddFrogCore.Settings.Notifications) {
+        itemsPane.settings.launcher = launcher
+        itemsPane.settings.notifications = notifications
+        general.showHints(launcher.showHints)
+    }
+
     func showHotkey(_ hotkey: Hotkey, note: String? = nil) {
         general.show(hotkey, note: note)
     }
@@ -101,6 +110,7 @@ final class SettingsWindowController: NSWindowController {
         general.onHotkey = { [weak self] hotkey in self?.onHotkey?(hotkey) }
         general.onNotifications = { [weak self] on in self?.onNotifications?(on) }
         general.onInputSource = { [weak self] id in self?.onInputSource?(id) }
+        general.onHints = { [weak self] on in self?.onHints?(on) }
         inputSourcesObserver = DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name(kTISNotifyEnabledKeyboardInputSourcesChanged as String), object: nil, queue: .main
         ) { [weak self] _ in

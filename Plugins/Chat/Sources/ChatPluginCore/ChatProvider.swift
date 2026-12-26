@@ -19,8 +19,8 @@ public enum ChatProvider {
             return PluginItem(id: conversation.id, title: conversation.title,
                               subtitle: details.joined(separator: " · "), kind: "Chat",
                               symbol: "bubble.left.and.bubble.right",
-                              primary: PluginAction(.callback, "open", payload: .object(["id": .string(conversation.id)])),
-                              secondary: PluginAction(.callback, "delete", payload: .object(["id": .string(conversation.id)])))
+                              primary: PluginAction(.callback, "open", payload: .object(["id": .string(conversation.id)]), title: "Open"),
+                              secondary: PluginAction(.callback, "delete", payload: .object(["id": .string(conversation.id)]), title: "Delete"))
         }
         return rows + [creation(filter)]
     }
@@ -35,11 +35,11 @@ public enum ChatProvider {
         guard !filter.isEmpty else {
             return PluginItem(id: "new", title: "New chat", subtitle: "Press Return to start a conversation.",
                               kind: "Chat", symbol: "plus.bubble",
-                              primary: PluginAction(.callback, "create", payload: .object([:])))
+                              primary: PluginAction(.callback, "create", payload: .object([:]), title: "New Chat"))
         }
         return PluginItem(id: "new", title: "Ask “\(filter)”", subtitle: "Press Return to send this message.",
                           kind: "Chat", symbol: "plus.bubble",
-                          primary: PluginAction(.callback, "create", payload: .object(["text": .string(filter)])))
+                          primary: PluginAction(.callback, "create", payload: .object(["text": .string(filter)]), title: "Ask"))
     }
 
     private static func dateLabel(_ modified: Date, calendar: Calendar, now: Date) -> String {

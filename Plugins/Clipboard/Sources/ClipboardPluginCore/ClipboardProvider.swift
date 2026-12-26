@@ -2,8 +2,6 @@ import Foundation
 import OddFrogPluginAPI
 
 public enum ClipboardProvider {
-    public static let recentCount = 5
-
     public enum Access: Sendable {
         case allowed
         case setup
@@ -19,8 +17,9 @@ public enum ClipboardProvider {
             return [PluginItem(id: "access", title: "Turn on clipboard history",
                                subtitle: "Copy some text in another app, then press Return here.",
                                kind: "Clipboard", symbol: "doc.on.clipboard",
-                               primary: PluginAction(.callback, "authorize", payload: .object([:])),
-                               secondary: PluginAction(.openURL, "x-apple.systempreferences:com.apple.preference.security"))]
+                               primary: PluginAction(.callback, "authorize", payload: .object([:]), title: "Turn On"),
+                               secondary: PluginAction(.openURL, "x-apple.systempreferences:com.apple.preference.security",
+                                                       title: "Open Privacy & Security"))]
         case .denied:
             return [PluginItem(id: "access", title: "Clipboard access is off",
                                subtitle: "Press Return to open Privacy & Security and choose Always Allow for Odd Frog.",
@@ -46,7 +45,7 @@ public enum ClipboardProvider {
                 return ClipboardEntry.title(for: $0).localizedStandardContains(filter)
             }
         }
-        let cap = max(1, min(request.maxResults, 50))
+        let cap = max(1, request.maxResults)
         var rows: [PluginItem] = []
         if let failure {
             rows.append(failureRow(failure))
@@ -56,8 +55,7 @@ public enum ClipboardProvider {
             return rows
         }
         if filter.isEmpty && available > 1 {
-            let limited = Array(matches.prefix(min(available - 1, recentCount)))
-            rows += limited.map { entryRow($0, now: request.now, calendar: calendar, icon: icons[$0.id]) }
+            rows += matches.prefix(available - 1).map { entryRow($0, now: request.now, calendar: calendar, icon: icons[$0.id]) }
             rows.append(clearRow(count: entries.count, storage: storage))
         } else {
             rows += matches.prefix(available).map { entryRow($0, now: request.now, calendar: calendar, icon: icons[$0.id]) }
@@ -73,7 +71,7 @@ public enum ClipboardProvider {
     private static func entryRow(_ entry: ClipboardEntry, now: Date, calendar: Calendar, icon: String?) -> PluginItem {
         let isImage = entry.kind == .image
         let paste = isImage
-            ? PluginAction(.callback, "paste-image", payload: .object(["id": .string(entry.id)]))
+            ? PluginAction(.callback, "paste-image", payload: .object(["id": .string(entry.id)]), title: "Paste")
             : PluginAction(.paste, entry.text ?? "")
         return PluginItem(id: entry.id, title: ClipboardEntry.title(for: entry),
                           subtitle: dateLabel(entry.copied, calendar: calendar, now: now),
@@ -81,7 +79,7 @@ public enum ClipboardProvider {
                           symbol: isImage ? "photo" : "doc.on.clipboard",
                           icon: isImage ? icon : nil,
                           primary: paste,
-                          secondary: PluginAction(.callback, "delete", payload: .object(["id": .string(entry.id)])))
+                          secondary: PluginAction(.callback, "delete", payload: .object(["id": .string(entry.id)]), title: "Delete"))
     }
 
     private static func clearRow(count: Int, storage: URL?) -> PluginItem {
@@ -89,7 +87,7 @@ public enum ClipboardProvider {
         return PluginItem(id: "clear", title: "Clear clipboard history",
                           subtitle: "Removes \(count) entries \(place). What is on the clipboard now stays.",
                           kind: "Clipboard", symbol: "trash",
-                          primary: PluginAction(.callback, "clear", payload: .object([:])))
+                          primary: PluginAction(.callback, "clear", payload: .object([:]), title: "Clear History"))
     }
 
     private static func dateLabel(_ modified: Date, calendar: Calendar, now: Date) -> String {

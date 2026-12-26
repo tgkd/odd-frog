@@ -50,6 +50,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             executor.terminal = TerminalChoice(values: settings.plugins.first { $0.id == TerminalChoice.pluginID }?.values)
             plugins.showsEntriesWhenEmpty = settings.launcher.showPlugins
             notifier.isOn = settings.notifications.enabled
+            controller.showsHints = settings.launcher.showHints
+            settingsWindow.update(launcher: settings.launcher, notifications: settings.notifications)
             if settings.notifications.enabled && !oldValue.notifications.enabled {
                 notifier.requestAuthorizationIfNeeded()
             }
@@ -247,10 +249,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func wirePanel() {
         controller.maxResults = config.general.maxResults
         settingsWindow.defaultHotkeys = commandHotkeys
-        controller.onSubmit = { [weak self] item, argument, secondary in
+        controller.onSubmit = { [weak self] item, argument, action in
             guard let self else { return }
             hidePanel()
-            executor.run(item, argument: argument, secondary: secondary)
+            executor.run(item, argument: argument, action: action)
         }
         controller.onDismiss = { [weak self] in self?.hidePanel() }
         controller.onRecordQuery = { [weak self] query in
@@ -273,6 +275,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             showSettings()
         }
         panel.onKeyEquivalent = { [weak self] event in self?.controller.handleKeyEquivalent(event) ?? false }
+        panel.onRowShortcut = { [weak self] event in self?.controller.handleRowShortcut(event) ?? false }
+        panel.onCommandHold = { [weak self] held in self?.controller.commandHeld(held) }
+        panel.onCommandUsed = { [weak self] in self?.controller.commandUsed() }
         controller.onHeightChange = { [weak self] height in
             guard let self, panel.isVisible else { return }
             panel.resize(height: height)
@@ -306,6 +311,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             updated.launcher.inputSource = id
             applySettings(updated, persist: true)
         }
+        settingsWindow.onHints = { [weak self] on in
+            guard let self else { return }
+            var updated = settings
+            updated.launcher.showHints = on
+            applySettings(updated, persist: true)
+        }
     }
 
     private func wirePlugins() {
@@ -321,7 +332,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if panel.isVisible { controller.refresh(keepSelection: true) }
         }
         executor.onActionStarted = { [weak self] result, after in self?.plugins.notifyStarted(result, after: after) }
-        executor.onPluginAction = { [weak self] result, argument, secondary in self?.runPluginAction(result, argument: argument, secondary: secondary) }
+        executor.onPluginAction = { [weak self] result, argument, action in self?.runPluginAction(result, argument: argument, action: action) }
         documents.performSave = { [weak self] session, revision, text, completion in
             _ = self?.plugins.activate(session.result, action: session.save, argument: nil, text: text, completion: completion)
         }
@@ -558,8 +569,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func runPluginAction(_ result: PluginResult, argument: String?, secondary: Bool) {
-        guard let action = secondary ? (result.item.secondary ?? result.item.primary) : result.item.primary else { return }
+    private func runPluginAction(_ result: PluginResult, argument: String?, action: PluginAction) {
         let package: PluginPackage
         do { package = try plugins.authorize(result, action: action) }
         catch { report(String(describing: error)); return }

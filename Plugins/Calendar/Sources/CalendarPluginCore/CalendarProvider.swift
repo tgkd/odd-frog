@@ -24,7 +24,7 @@ public enum CalendarProvider {
 
     public static func monthItem(keyword: String) -> PluginItem {
         PluginItem(id: "show-month", title: "Show month", subtitle: "Open a month calendar · \(keyword) month",
-                   kind: "Calendar", symbol: "calendar", primary: PluginAction(.callback, "month"))
+                   kind: "Calendar", symbol: "calendar", primary: PluginAction(.callback, "month", title: "Show Month"))
     }
 
     public static func monthView() -> PluginView {
@@ -66,7 +66,7 @@ public enum CalendarProvider {
         switch snapshot.access {
         case .notDetermined, .writeOnly:
             return response(request, title: "Allow Calendar access", subtitle: "Press Return to let Odd Frog read your events.",
-                            action: PluginAction(.service, "calendar.access@1"))
+                            action: PluginAction(.service, "calendar.access@1", title: "Allow Access"))
         case .denied:
             return response(request, title: "Calendar access is off", subtitle: "Press Return to open Calendar privacy settings.",
                             action: PluginAction(.openURL, "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars"))
@@ -88,7 +88,7 @@ public enum CalendarProvider {
         let items = matches.prefix(limit).map { event in
             let time = timeLabel(event, calendar: calendar)
             let details = [time, event.calendarName, event.location].filter { !$0.isEmpty }.joined(separator: " · ")
-            let meeting = meetingURL(event).map { PluginAction(.openURL, $0.absoluteString) }
+            let meeting = meetingURL(event).map { PluginAction(.openURL, $0.absoluteString, title: "Join Meeting") }
             let title = event.title.trimmingCharacters(in: .whitespacesAndNewlines)
             return PluginItem(id: event.id, title: title.isEmpty ? "Untitled event" : title,
                               subtitle: details, kind: "Calendar",

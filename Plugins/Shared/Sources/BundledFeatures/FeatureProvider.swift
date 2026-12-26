@@ -102,7 +102,7 @@ public actor FeatureProvider: ProviderHandler {
             primary = PluginAction(.openPath, url.path)
             var isDirectory: ObjCBool = false
             FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory)
-            secondary = isDirectory.boolValue ? PluginAction(.terminal, "exec \(ShellCommand.quote(shell)) -l", cwd: url.path) : PluginAction(.reveal, url.path)
+            secondary = isDirectory.boolValue ? PluginAction(.terminal, "exec \(ShellCommand.quote(shell)) -l", cwd: url.path, title: "Open in Terminal") : PluginAction(.reveal, url.path)
             kind = "Folder"; symbol = "folder"
         case .shell(let text):
             let terminal = PluginAction(.terminal, text, cwd: command.cwd?.path)

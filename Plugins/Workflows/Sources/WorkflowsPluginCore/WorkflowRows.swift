@@ -34,12 +34,12 @@ public enum WorkflowRows {
             return PluginItem(id: run.id, title: run.workflowTitle,
                               subtitle: stepList(run) + " · Return continues the review",
                               kind: "Workflow", symbol: "pause.circle",
-                              primary: PluginAction(.callback, "continue", payload: payload),
-                              secondary: PluginAction(.callback, "cancel", payload: payload), multiline: true)
+                              primary: PluginAction(.callback, "continue", payload: payload, title: "Continue"),
+                              secondary: PluginAction(.callback, "cancel", payload: payload, title: "Cancel Run"), multiline: true)
         case .running:
             return PluginItem(id: run.id, title: run.workflowTitle, subtitle: stepList(run) + " · Return cancels",
                               kind: "Workflow", symbol: "arrow.triangle.2.circlepath",
-                              primary: PluginAction(.callback, "cancel", payload: .object(["run": .string(run.id)])),
+                              primary: PluginAction(.callback, "cancel", payload: .object(["run": .string(run.id)]), title: "Cancel Run"),
                               multiline: true)
         case .finished:
             let duration = durationText((run.ended ?? run.started).timeIntervalSince(run.started))

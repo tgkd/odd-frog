@@ -17,12 +17,14 @@ final class GeneralPaneModel {
     private(set) var notificationsOn = true
     private(set) var notificationsDenied = false
     private(set) var inputSource: String?
+    private(set) var hintsOn = true
     private(set) var inputSources: [InputSource.Choice] = []
 
     @ObservationIgnored private var lastRecorded: Hotkey?
     @ObservationIgnored var onHotkey: ((Hotkey) -> Void)?
     @ObservationIgnored var onNotifications: ((Bool) -> Void)?
     @ObservationIgnored var onInputSource: ((String?) -> Void)?
+    @ObservationIgnored var onHints: ((Bool) -> Void)?
 
     var recorderTitle: String {
         isRecording ? "Type shortcut…" : (rejected ?? hotkey)?.description ?? ""
@@ -99,6 +101,15 @@ final class GeneralPaneModel {
             let denied = await Notifier.isDenied()
             self?.notificationsDenied = denied
         }
+    }
+
+    func showHints(_ on: Bool) {
+        hintsOn = on
+    }
+
+    func setHints(_ on: Bool) {
+        hintsOn = on
+        onHints?(on)
     }
 
     func showInputSource(_ id: String?) {

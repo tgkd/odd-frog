@@ -56,6 +56,11 @@ lower, raise (up to 10) or turn off the count for a package with `root_results`;
 `root_results` in the package's `[[plugins]]` entry. Packages without the manifest field are never asked
 for root rows. Triggered queries (`f query`) behave as before and always omit `root`.
 
+Inside its own view an exclusive provider gets the launcher's `max_results` (8 by default) as `maxResults`.
+A list worth scrolling, such as a history, can ask for more with `max_results = N` (1–250, exclusive
+activation only). The host then uses the larger of the two numbers and accepts that many rows. The
+launcher still shows eight rows at a time and scrolls the rest. Root rows are not affected.
+
 Root rows suit a name or an address, not a query that something already answered. A live provider
 marks a row with `answer: true` when it answers the typed query outright, like `2 + 2` or `100 eur`.
 While such a row is shown, the host drops all root rows. A row that is only one reading of the query,
@@ -108,7 +113,7 @@ Host operations use `params = {apiVersion: 2, context: {...}, input: ...}`:
 | --- | --- | --- |
 | `initialize` | `{}` | `{"apiVersion":2}` |
 | `catalog` | `{}` | Array of items; replaces the provider catalog |
-| `query` | query, fullQuery, now, timeZoneIdentifier, maxResults, optional root | Array of at most 50 items |
+| `query` | query, fullQuery, now, timeZoneIdentifier, maxResults, optional root | Array of at most 50 items, or `max_results` when it is higher |
 | `activate` | actionID, payload, item, optional argument, optional text | Effects object, optionally with a view |
 | `settings` | `{}`; updated values are in context | Acknowledgement object |
 
@@ -138,14 +143,14 @@ providers finish and there are no live or catalog matches. Selection follows ite
 All catalog and query items use the same shape. Required: local `id` and `title`. Optional:
 `subtitle`, `kind` label, SF Symbol `symbol`, `icon` (absolute file, package-relative asset,
 `text:` glyph, `file:<absolute path>` for the Finder icon of any file or folder, or `png:<base64>` for a small inline PNG), `aliases` array, `argument: {placeholder, optional}`, `completion`, `primary`,
-`secondary`, `history`, and `answer` (see root rows above). Host identity is `plugin:<plugin-id>:<local-id>`. IDs must be unique
+`secondary`, `actions`, `history`, and `answer` (see root rows above). Host identity is `plugin:<plugin-id>:<local-id>`. IDs must be unique
 within a catalog/response. Set `history: true` for reusable catalog items; live results are always
 transient. Missing secondary action uses primary. Missing primary produces an inert status row.
 Set `multiline: true` when the full text matters, like a translation or an error message: the title
 and subtitle then wrap over several lines (capped) instead of truncating. Leave it off for list
 rows such as files or clipboard entries, so the list stays easy to scan.
 
-An action has `kind`, `value`, and optional `payload`, `argv`, `cwd`, `output`:
+An action has `kind`, `value`, and optional `payload`, `argv`, `cwd`, `output`, `title`:
 
 | Kind | Meaning of value |
 | --- | --- |
@@ -157,6 +162,17 @@ An action has `kind`, `value`, and optional `payload`, `argv`, `cwd`, `output`:
 | `terminal` | Shell command, or executable when argv is supplied |
 | `service` | Declared versioned host capability; payload is its input |
 | `callback` | Provider action ID; payload is arbitrary JSON |
+
+The bottom of the launcher names the selected row's `primary` action next to ↩ and its `secondary`
+action next to ⌘↩. The name is the action's `title`; without one the host uses the kind, such as `Open`
+or `Reveal in Finder`. Give every `callback` and `service` action a short `title`, because the host can
+only call it `Run`.
+
+A row can offer more than two actions in `actions`, an array of actions that each also carry a `shortcut`
+such as `alt+cmd+c`. A shortcut needs `cmd` and at least one of `alt`, `ctrl` or `shift`, because the
+launcher and text editing use ⌘ alone, and it must be unique within the row; anything else is a protocol
+error. The launcher lists these actions with their keys while ⌘ is held. They work only on a row with a
+`primary` action.
 
 `{argument}` substitutes the selected text argument. An argv element equal to `{argument}` is
 omitted when no argument is supplied. Terminal argv is shell-quoted by the host. URL templates

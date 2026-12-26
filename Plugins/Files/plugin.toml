@@ -5,6 +5,7 @@ api_version = 2
 keyword = "f"
 mode = "persistent"
 activation = "exclusive"
+max_results = 50
 background = true
 root_results = 3
 enabled_by_default = false

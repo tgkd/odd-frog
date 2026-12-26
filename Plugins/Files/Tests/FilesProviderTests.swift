@@ -23,6 +23,18 @@ struct FilesProviderTests {
         #expect(rows[0].secondary?.after == remember)
     }
 
+    @Test func rowsCopyThePathAndOpenTheirFolderInTerminal() throws {
+        let hits = [FileHit(root: "/r", relativePath: "app/main.swift", isDirectory: false, score: 10),
+                    FileHit(root: "/r", relativePath: "app", isDirectory: true, score: 9)]
+        let rows = FilesProvider.respond(to: request("app"), state: .ready(scanning: false), hits: hits, home: "/h")
+        let file = try #require(rows[0].actions), folder = try #require(rows[1].actions)
+        #expect(file.map(\.kind) == [.copy, .terminal])
+        #expect(file.map(\.shortcut) == ["alt+cmd+c", "alt+cmd+t"])
+        #expect(file[0].value == "/r/app/main.swift" && folder[0].value == "/r/app")
+        #expect(file[1].cwd == "/r/app" && folder[1].cwd == "/r/app")
+        #expect(file.allSatisfy { $0.after == rows[0].primary?.after })
+    }
+
     @Test func rootSearchReturnsHitsWithoutNotices() {
         var root = request("main", max: 3); root.root = true
         let hits = [FileHit(root: "/r", relativePath: "main.swift", isDirectory: false, score: 10)]

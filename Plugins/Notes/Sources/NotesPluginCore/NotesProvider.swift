@@ -14,7 +14,7 @@ public enum NotesProvider {
                 .filter { !$0.isEmpty }
             return PluginItem(id: note.id, title: Note.title(of: note.text),
                               subtitle: details.joined(separator: " · "), kind: "Note", symbol: "note.text",
-                              primary: PluginAction(.callback, "open", payload: .object(["id": .string(note.id)])))
+                              primary: PluginAction(.callback, "open", payload: .object(["id": .string(note.id)]), title: "Open"))
         }
         return rows + [creation(filter)]
     }
@@ -30,12 +30,12 @@ public enum NotesProvider {
         guard !filter.isEmpty else {
             return PluginItem(id: "new", title: "New note", subtitle: "Press Return to start writing.",
                               kind: "Note", symbol: "plus.square",
-                              primary: PluginAction(.callback, "create", payload: .object([:])))
+                              primary: PluginAction(.callback, "create", payload: .object([:]), title: "New Note"))
         }
         return PluginItem(id: "new", title: "New note “\(filter)”",
                           subtitle: "Press Return to start a note with this text.",
                           kind: "Note", symbol: "plus.square",
-                          primary: PluginAction(.callback, "create", payload: .object(["text": .string(filter)])))
+                          primary: PluginAction(.callback, "create", payload: .object(["text": .string(filter)]), title: "New Note"))
     }
 
     private static func dateLabel(_ modified: Date, calendar: Calendar, now: Date) -> String {
