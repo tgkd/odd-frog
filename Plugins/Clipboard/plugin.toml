@@ -6,6 +6,7 @@ keyword = "clip"
 hotkey = "cmd+shift+v"
 mode = "persistent"
 activation = "exclusive"
+max_results = 201
 background = true
 enabled_by_default = false
 capabilities = []

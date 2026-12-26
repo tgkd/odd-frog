@@ -132,11 +132,11 @@ struct RemindersProviderTests {
         let response = respond(to: request("add Buy milk"))
         #expect(response.items.count == 1)
         #expect(response.items[0].title == "Buy milk")
-        #expect(response.items[0].primary == PluginAction(.service, "reminders.create@1", payload: .object(["title": .string("Buy milk")])))
+        #expect(response.items[0].primary == PluginAction(.service, "reminders.create@1", payload: .object(["title": .string("Buy milk")]), title: "Create"))
         #expect(response.items[0].subtitle == "Press Return to add to Inbox")
         #expect(response.items[0].symbol == "plus.circle")
         #expect(respond(to: request("new Buy milk")).items[0].primary
-            == PluginAction(.service, "reminders.create@1", payload: .object(["title": .string("Buy milk")])))
+            == PluginAction(.service, "reminders.create@1", payload: .object(["title": .string("Buy milk")]), title: "Create"))
         #expect(respond(to: request("add Buy milk", list: nil)).items[0].subtitle
             == "Press Return to add a reminder")
     }
@@ -161,14 +161,14 @@ struct RemindersProviderTests {
 
     @Test func reminderRowsCompleteOnTheSecondaryAction() {
         let response = respond(to: request(reminders: mixed))
-        #expect(response.items[0].secondary == PluginAction(.service, "reminders.complete@1", payload: .object(["id": .string("overdue")])))
+        #expect(response.items[0].secondary == PluginAction(.service, "reminders.complete@1", payload: .object(["id": .string("overdue")]), title: "Complete"))
         #expect(response.items[0].subtitle?.hasSuffix(" · Inbox") == true)
     }
 
     @Test func aSearchWithNoMatchesOffersToAddIt() {
         let response = respond(to: request("call the plumber", reminders: mixed))
         #expect(response.items[0].title == "call the plumber")
-        #expect(response.items[0].primary == PluginAction(.service, "reminders.create@1", payload: .object(["title": .string("call the plumber")])))
+        #expect(response.items[0].primary == PluginAction(.service, "reminders.create@1", payload: .object(["title": .string("call the plumber")]), title: "Create"))
         #expect(response.items[0].subtitle == "No matches · Press Return to add to Inbox")
         #expect(respond(to: request("week zzz", reminders: mixed)).items[0].primary
             == PluginAction(.openApplication, "com.apple.reminders"))

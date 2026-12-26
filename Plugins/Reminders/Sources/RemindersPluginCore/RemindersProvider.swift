@@ -20,7 +20,7 @@ public enum RemindersProvider {
         switch snapshot.access {
         case .notDetermined, .writeOnly:
             return response(request, title: "Allow Reminders access", subtitle: "Press Return to let Odd Frog read your reminders.",
-                            action: PluginAction(.service, "reminders.access@1"))
+                            action: PluginAction(.service, "reminders.access@1", title: "Allow Access"))
         case .denied:
             return response(request, title: "Reminders access is off", subtitle: "Press Return to open Reminders privacy settings.",
                             action: PluginAction(.openURL, "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders"))
@@ -52,7 +52,7 @@ public enum RemindersProvider {
             return PluginItem(id: item.id, title: title.isEmpty ? "Untitled reminder" : title,
                               subtitle: details.joined(separator: " · "), kind: "Reminder",
                               symbol: "checklist", primary: openReminders,
-                              secondary: PluginAction(.service, "reminders.complete@1", payload: .object(["id": .string(item.id)])))
+                              secondary: PluginAction(.service, "reminders.complete@1", payload: .object(["id": .string(item.id)]), title: "Complete"))
         }
         if items.isEmpty {
             if !hasRange, !filter.isEmpty {
@@ -71,7 +71,7 @@ public enum RemindersProvider {
     private static func addItem(_ title: String, list: String?, prefix: String) -> PluginItem {
         let destination = list.map { "Press Return to add to \($0)" } ?? "Press Return to add a reminder"
         return PluginItem(id: "add", title: title, subtitle: prefix + destination, kind: "Reminder",
-                          symbol: "plus.circle", primary: PluginAction(.service, "reminders.create@1", payload: .object(["title": .string(title)])))
+                          symbol: "plus.circle", primary: PluginAction(.service, "reminders.create@1", payload: .object(["title": .string(title)]), title: "Create"))
     }
 
     private static func precedes(_ lhs: ReminderItem, _ rhs: ReminderItem) -> Bool {

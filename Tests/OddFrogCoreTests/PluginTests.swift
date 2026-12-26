@@ -557,6 +557,39 @@ struct PluginTests {
         #expect(parsed.plugins.first?.rootResults == 5 && !parsed.launcher.showPlugins)
         #expect(try Settings.parse("").launcher.showPlugins)
     }
+    @Test func maxResultsRequireExclusiveActivationAndABoundedCount() throws {
+        #expect(throws: (any Error).self) { try manifest(extra: "activation = 'live'\nmax_results = 50") }
+        #expect(throws: (any Error).self) { try manifest(extra: "activation = 'exclusive'\nkeyword = 'f'\nmax_results = 0") }
+        #expect(throws: (any Error).self) { try manifest(extra: "activation = 'exclusive'\nkeyword = 'f'\nmax_results = 251") }
+        #expect(try manifest(extra: "activation = 'exclusive'\nkeyword = 'f'\nmax_results = 201").maxResults == 201)
+        #expect(try manifest(extra: "activation = 'exclusive'\nkeyword = 'f'").maxResults == nil)
+    }
+    @Test @MainActor func maxResultsRaiseTheRowLimitOnlyInsideThePlugin() async throws {
+        let root = try temp()
+        defer { try? FileManager.default.removeItem(at: root) }
+        _ = try fixture(root, source: """
+        import json,sys
+        for line in sys.stdin:
+          r=json.loads(line)
+          if r.get('method')=='shutdown': break
+          n=r.get('params',{}).get('input',{}).get('maxResults',0)
+          result={'apiVersion':2} if r['method']=='initialize' else [{'id':str(i),'title':'row '+str(i)} for i in range(n)]
+          print(json.dumps({'apiVersion':2,'id':r['id'],'result':result}),flush=True)
+        """)
+        func rows(_ extra: String, _ query: String, expecting count: Int) async throws {
+            let package = PluginPackage(manifest: try manifest(id: "clip", extra: "activation = 'exclusive'\nkeyword = 'clip'\n" + extra),
+                                        directory: root, bundled: true)
+            let coordinator = PluginCoordinator(services: HostServiceRegistry())
+            defer { coordinator.stop() }
+            coordinator.reload(discovery: PluginDiscovery(packages: [package]), settings: [])
+            func found() -> Int { coordinator.search(query, items: [], weights: [:], maxResults: 8).filter { $0.item.title.hasPrefix("row") }.count }
+            try await waitUntil { found() > 0 }
+            #expect(found() == count)
+        }
+        try await rows("max_results = 60", "clip ", expecting: 60)
+        try await rows("", "clip ", expecting: 8)
+        try await rows("max_results = 60\nroot_results = 3", "other", expecting: 3)
+    }
     @Test func rootResultsRequireExclusiveActivationAndASmallCount() throws {
         #expect(throws: (any Error).self) { try manifest(extra: "activation = 'live'\nroot_results = 1") }
         #expect(throws: (any Error).self) { try manifest(extra: "activation = 'exclusive'\nkeyword = 'f'\nroot_results = 11") }

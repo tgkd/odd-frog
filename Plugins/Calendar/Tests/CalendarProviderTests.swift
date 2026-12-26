@@ -74,7 +74,7 @@ struct CalendarProviderTests {
     }
 
     @Test func monthRowOpensAMonthView() throws {
-        #expect(CalendarProvider.monthItem(keyword: "cal").primary == PluginAction(.callback, "month"))
+        #expect(CalendarProvider.monthItem(keyword: "cal").primary == PluginAction(.callback, "month", title: "Show Month"))
         let view = CalendarProvider.monthView()
         #expect(view.kind == .month)
         #expect(view.id == "month")

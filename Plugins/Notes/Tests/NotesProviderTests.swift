@@ -22,13 +22,13 @@ struct NotesProviderTests {
         #expect(items[0].title == "Alpha")
         #expect(items[0].kind == "Note")
         #expect(items[0].symbol == "note.text")
-        #expect(items[0].primary == PluginAction(.callback, "open", payload: .object(["id": .string("a")])))
+        #expect(items[0].primary == PluginAction(.callback, "open", payload: .object(["id": .string("a")]), title: "Open"))
         #expect(items[0].secondary == nil)
         #expect(items[0].history == nil)
         #expect(items[2].title == "New note")
         #expect(items[2].subtitle == "Press Return to start writing.")
         #expect(items[2].symbol == "plus.square")
-        #expect(items[2].primary == PluginAction(.callback, "create", payload: .object([:])))
+        #expect(items[2].primary == PluginAction(.callback, "create", payload: .object([:]), title: "New Note"))
     }
 
     @Test func filtersMatchTitleAndBodyCaseInsensitively() {
@@ -39,7 +39,7 @@ struct NotesProviderTests {
         let items = NotesProvider.respond(to: request("  milk  "), notes: notes)
         #expect(items[1].title == "New note “milk”")
         #expect(items[1].subtitle == "Press Return to start a note with this text.")
-        #expect(items[1].primary == PluginAction(.callback, "create", payload: .object(["text": .string("milk")])))
+        #expect(items[1].primary == PluginAction(.callback, "create", payload: .object(["text": .string("milk")]), title: "New Note"))
     }
 
     @Test func capsAlwaysLeaveRoomForTheCreationRow() {

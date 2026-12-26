@@ -35,13 +35,13 @@ struct ChatProviderTests {
         #expect(items[0].subtitle?.hasSuffix(" · 2 messages") == true)
         #expect(items[1].subtitle?.hasPrefix("Yesterday ") == true)
         #expect(items[2].subtitle == "Tue 1 Sep · 0 messages")
-        #expect(items[0].primary == PluginAction(.callback, "open", payload: .object(["id": .string("a")])))
-        #expect(items[0].secondary == PluginAction(.callback, "delete", payload: .object(["id": .string("a")])))
+        #expect(items[0].primary == PluginAction(.callback, "open", payload: .object(["id": .string("a")]), title: "Open"))
+        #expect(items[0].secondary == PluginAction(.callback, "delete", payload: .object(["id": .string("a")]), title: "Delete"))
         #expect(items[3].title == "New chat")
         #expect(items[3].subtitle == "Press Return to start a conversation.")
         #expect(items[3].symbol == "plus.bubble")
         #expect(items[3].kind == "Chat")
-        #expect(items[3].primary == PluginAction(.callback, "create", payload: .object([:])))
+        #expect(items[3].primary == PluginAction(.callback, "create", payload: .object([:]), title: "New Chat"))
         #expect(items[3].secondary == nil)
     }
 
@@ -56,7 +56,7 @@ struct ChatProviderTests {
         #expect(items[1].title == "Ask “what is the plan”")
         #expect(items[1].subtitle == "Press Return to send this message.")
         #expect(items[1].primary == PluginAction(.callback, "create",
-                                                 payload: .object(["text": .string("what is the plan")])))
+                                                 payload: .object(["text": .string("what is the plan")]), title: "Ask"))
     }
 
     @Test func capsAlwaysLeaveRoomForTheCreationRow() {

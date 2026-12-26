@@ -15,6 +15,8 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
     private let chip = TriggerChip()
     private let historySeparator = NSBox()
     private let historyStrip = HistoryStrip()
+    private let hintSeparator = NSBox()
+    private let hintBar = HintBar()
     private let emptyBand = NSView()
     private let emptyLabel = NSTextField(labelWithString: "")
     private let prototype = ResultRowView()
@@ -133,6 +135,9 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
         contentStack.addArrangedSubview(separator)
         contentStack.addArrangedSubview(scrollView)
         contentStack.addArrangedSubview(emptyBand)
+        hintSeparator.boxType = .separator
+        contentStack.addArrangedSubview(hintSeparator)
+        contentStack.addArrangedSubview(hintBar)
         historySeparator.boxType = .separator
         historyStrip.onPick = { [weak self] index in self?.recallHistory(at: index) }
         contentStack.translatesAutoresizingMaskIntoConstraints = false
@@ -217,8 +222,9 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
         }
         historyStrip.show(history: history, current: index)
         if !attached {
-            contentStack.addArrangedSubview(historySeparator)
-            contentStack.addArrangedSubview(historyStrip)
+            let end = contentStack.arrangedSubviews.firstIndex(of: hintSeparator) ?? contentStack.arrangedSubviews.count
+            contentStack.insertArrangedSubview(historySeparator, at: end)
+            contentStack.insertArrangedSubview(historyStrip, at: end + 1)
         }
     }
 
@@ -305,6 +311,7 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
         searchField.font = ContentFont.current.font(.title2)
         chip.applyContentFont()
         historyStrip.applyContentFont()
+        hintBar.applyContentFont()
         emptyLabel.font = ContentFont.current.font(.body)
         refresh(keepSelection: true)
     }
@@ -350,6 +357,9 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
             select(row: row)
         }
         updateHistoryStrip()
+        hintSeparator.isHidden = rows == 0
+        hintBar.isHidden = rows == 0
+        updateHints()
         onHeightChange?(preferredHeight)
     }
 
@@ -358,6 +368,14 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
         guard row >= 0, row < results.count else { return nil }
         return results[row].item
     }
+
+    private func updateHints() {
+        let item = selectedItem
+        hintBar.show(LauncherHint.hints(for: item, opensPlugin: item.flatMap(pluginEntry(for:)) != nil,
+                                        insidePlugin: activeTrigger != nil, rowCount: results.count))
+    }
+
+    func tableViewSelectionDidChange(_ notification: Notification) { updateHints() }
 
     private func select(row: Int) {
         guard !results.isEmpty else { return }

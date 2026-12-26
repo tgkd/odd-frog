@@ -25,8 +25,9 @@ struct ClipboardProviderTests {
         let setup = ClipboardProvider.respond(to: request(), access: .setup, entries: [], icons: [:], storage: nil, failure: nil)
         #expect(setup.map(\.id) == ["access"])
         #expect(setup[0].title == "Turn on clipboard history")
-        #expect(setup[0].primary == PluginAction(.callback, "authorize", payload: .object([:])))
-        #expect(setup[0].secondary == PluginAction(.openURL, "x-apple.systempreferences:com.apple.preference.security"))
+        #expect(setup[0].primary == PluginAction(.callback, "authorize", payload: .object([:]), title: "Turn On"))
+        #expect(setup[0].secondary == PluginAction(.openURL, "x-apple.systempreferences:com.apple.preference.security",
+                                                   title: "Open Privacy & Security"))
         let denied = ClipboardProvider.respond(to: request(), access: .denied, entries: [], icons: [:], storage: nil, failure: nil)
         #expect(denied.map(\.id) == ["access"])
         #expect(denied[0].title == "Clipboard access is off")
@@ -54,14 +55,16 @@ struct ClipboardProviderTests {
         #expect(items[0].title == "Clipboard history is not being saved")
     }
 
-    @Test func unfilteredListShowsTheFiveNewestEntries() {
-        let many = (1...8).map { entry("e\($0)", "Entry \($0)") }
-        let unfiltered = ClipboardProvider.respond(to: request(maxResults: 8), access: .allowed,
-                                                   entries: many, icons: [:], storage: nil, failure: nil)
-        #expect(unfiltered.map(\.id) == ["e1", "e2", "e3", "e4", "e5", "clear"])
-        let filtered = ClipboardProvider.respond(to: request("entry", maxResults: 8), access: .allowed,
-                                                 entries: many, icons: [:], storage: nil, failure: nil)
-        #expect(filtered.count == 8)
+    @Test func unfilteredListShowsEveryEntryThatFitsAboveTheClearRow() {
+        let many = (1...200).map { entry("e\($0)", "Entry \($0)") }
+        func ids(_ query: String, _ maxResults: Int) -> [String] {
+            ClipboardProvider.respond(to: request(query, maxResults: maxResults), access: .allowed,
+                                      entries: many, icons: [:], storage: nil, failure: nil).map(\.id)
+        }
+        #expect(ids("", 201) == many.map(\.id) + ["clear"])
+        #expect(ids("", 8) == ["e1", "e2", "e3", "e4", "e5", "e6", "e7", "clear"])
+        #expect(ids("entry", 8).count == 8)
+        #expect(ids("entry", 201).count == 200)
     }
 
     @Test func clearRowAppearsOnlyWhenUnfilteredAndRoomExists() {
@@ -70,7 +73,7 @@ struct ClipboardProviderTests {
                                                    entries: two, icons: [:], storage: nil, failure: nil)
         #expect(unfiltered.map(\.id) == ["a", "b", "clear"])
         #expect(unfiltered[2].title == "Clear clipboard history")
-        #expect(unfiltered[2].primary == PluginAction(.callback, "clear", payload: .object([:])))
+        #expect(unfiltered[2].primary == PluginAction(.callback, "clear", payload: .object([:]), title: "Clear History"))
         let filtered = ClipboardProvider.respond(to: request("alpha", maxResults: 8), access: .allowed,
                                                  entries: two, icons: [:], storage: nil, failure: nil)
         #expect(filtered.map(\.id) == ["a"])
@@ -97,8 +100,8 @@ struct ClipboardProviderTests {
                                               entries: [entry("a", "Alpha"), imageEntry("b")],
                                               icons: ["b": "/tmp/clip/images/b-thumb.png"], storage: nil, failure: nil)
         #expect(items[0].primary == PluginAction(.paste, "Alpha"))
-        #expect(items[1].primary == PluginAction(.callback, "paste-image", payload: .object(["id": .string("b")])))
-        #expect(items[0].secondary == PluginAction(.callback, "delete", payload: .object(["id": .string("a")])))
+        #expect(items[1].primary == PluginAction(.callback, "paste-image", payload: .object(["id": .string("b")]), title: "Paste"))
+        #expect(items[0].secondary == PluginAction(.callback, "delete", payload: .object(["id": .string("a")]), title: "Delete"))
         #expect(items[0].symbol == "doc.on.clipboard")
         #expect(items[0].icon == nil)
         #expect(items[1].symbol == "photo")

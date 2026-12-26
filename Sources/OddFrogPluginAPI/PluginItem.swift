@@ -15,10 +15,12 @@ public struct PluginAction: Codable, Sendable, Hashable {
     /// Callback the host sends to the owning plugin once it has started this action without an
     /// immediate error. Fire-and-forget: the plugin's reply is ignored.
     public var after: PluginAfter?
+    /// Name shown next to the action's shortcut in the launcher. Without it the host names the action by its kind.
+    public var title: String?
     public init(_ kind: Kind, _ value: String = "", payload: JSONValue? = nil,
-                argv: [String]? = nil, cwd: String? = nil, output: String? = nil, after: PluginAfter? = nil) {
+                argv: [String]? = nil, cwd: String? = nil, output: String? = nil, after: PluginAfter? = nil, title: String? = nil) {
         self.kind = kind; self.value = value; self.payload = payload
-        self.argv = argv; self.cwd = cwd; self.output = output; self.after = after
+        self.argv = argv; self.cwd = cwd; self.output = output; self.after = after; self.title = title
     }
 }
 /// Names the plugin `activate` action the host calls after a host-run action (open, reveal, paste, …).

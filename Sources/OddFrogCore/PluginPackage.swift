@@ -65,13 +65,16 @@ public struct PluginManifest: Decodable, Sendable, Equatable {
     public static let rootResultsRange = 0...10
     /// How many rows an exclusive plugin adds to the root search. Zero keeps it behind its trigger.
     public let rootResults: Int
+    public static let maxResultsRange = 1...250
+    /// Rows an exclusive plugin may show in its own view when the launcher's `max_results` is lower.
+    public let maxResults: Int?
     public let enabledByDefault: Bool
     public let capabilities: [String]
     public let settings: [PluginSettingDefinition]
     public let commands: [PluginItem]
     enum CodingKeys: String, CodingKey {
         case id, name, version, mode, executable, activation, keyword, prefix, hotkey, order, catalog, background, capabilities, settings, commands
-        case apiVersion = "api_version", enabledByDefault = "enabled_by_default", rootResults = "root_results"
+        case apiVersion = "api_version", enabledByDefault = "enabled_by_default", rootResults = "root_results", maxResults = "max_results"
     }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -88,6 +91,7 @@ public struct PluginManifest: Decodable, Sendable, Equatable {
         catalog = try c.decodeIfPresent(Bool.self, forKey: .catalog) ?? false
         background = try c.decodeIfPresent(Bool.self, forKey: .background) ?? false
         rootResults = try c.decodeIfPresent(Int.self, forKey: .rootResults) ?? 0
+        maxResults = try c.decodeIfPresent(Int.self, forKey: .maxResults)
         enabledByDefault = try c.decodeIfPresent(Bool.self, forKey: .enabledByDefault) ?? true
         capabilities = try c.decodeIfPresent([String].self, forKey: .capabilities) ?? []
         settings = try c.decodeIfPresent([PluginSettingDefinition].self, forKey: .settings) ?? []
@@ -115,6 +119,11 @@ public struct PluginManifest: Decodable, Sendable, Equatable {
         } else if value.keyword != nil || value.prefix != nil { throw PluginError.message("Triggers require exclusive activation.") }
         guard rootResultsRange.contains(value.rootResults), value.rootResults == 0 || value.activation == .exclusive else {
             throw PluginError.message("root_results needs exclusive activation and a value up to \(rootResultsRange.upperBound).")
+        }
+        if let count = value.maxResults {
+            guard value.activation == .exclusive, maxResultsRange.contains(count) else {
+                throw PluginError.message("max_results needs exclusive activation and a value from \(maxResultsRange.lowerBound) to \(maxResultsRange.upperBound).")
+            }
         }
         if value.hotkey != nil && value.activation != .exclusive { throw PluginError.message("Hotkeys require exclusive activation.") }
         guard Set(value.settings.map(\.key)).count == value.settings.count else { throw PluginError.message("Duplicate settings keys.") }

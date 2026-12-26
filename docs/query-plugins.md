@@ -56,6 +56,11 @@ lower, raise (up to 10) or turn off the count for a package with `root_results`;
 `root_results` in the package's `[[plugins]]` entry. Packages without the manifest field are never asked
 for root rows. Triggered queries (`f query`) behave as before and always omit `root`.
 
+Inside its own view an exclusive provider gets the launcher's `max_results` (8 by default) as `maxResults`.
+A list worth scrolling, such as a history, can ask for more with `max_results = N` (1–250, exclusive
+activation only). The host then uses the larger of the two numbers and accepts that many rows. The
+launcher still shows eight rows at a time and scrolls the rest. Root rows are not affected.
+
 Root rows suit a name or an address, not a query that something already answered. A live provider
 marks a row with `answer: true` when it answers the typed query outright, like `2 + 2` or `100 eur`.
 While such a row is shown, the host drops all root rows. A row that is only one reading of the query,
@@ -108,7 +113,7 @@ Host operations use `params = {apiVersion: 2, context: {...}, input: ...}`:
 | --- | --- | --- |
 | `initialize` | `{}` | `{"apiVersion":2}` |
 | `catalog` | `{}` | Array of items; replaces the provider catalog |
-| `query` | query, fullQuery, now, timeZoneIdentifier, maxResults, optional root | Array of at most 50 items |
+| `query` | query, fullQuery, now, timeZoneIdentifier, maxResults, optional root | Array of at most 50 items, or `max_results` when it is higher |
 | `activate` | actionID, payload, item, optional argument, optional text | Effects object, optionally with a view |
 | `settings` | `{}`; updated values are in context | Acknowledgement object |
 
@@ -145,7 +150,7 @@ Set `multiline: true` when the full text matters, like a translation or an error
 and subtitle then wrap over several lines (capped) instead of truncating. Leave it off for list
 rows such as files or clipboard entries, so the list stays easy to scan.
 
-An action has `kind`, `value`, and optional `payload`, `argv`, `cwd`, `output`:
+An action has `kind`, `value`, and optional `payload`, `argv`, `cwd`, `output`, `title`:
 
 | Kind | Meaning of value |
 | --- | --- |
@@ -157,6 +162,11 @@ An action has `kind`, `value`, and optional `payload`, `argv`, `cwd`, `output`:
 | `terminal` | Shell command, or executable when argv is supplied |
 | `service` | Declared versioned host capability; payload is its input |
 | `callback` | Provider action ID; payload is arbitrary JSON |
+
+The bottom of the launcher names the selected row's `primary` action next to ↩ and its `secondary`
+action next to ⌘↩. The name is the action's `title`; without one the host uses the kind, such as `Open`
+or `Reveal in Finder`. Give every `callback` and `service` action a short `title`, because the host can
+only call it `Run`.
 
 `{argument}` substitutes the selected text argument. An argv element equal to `{argument}` is
 omitted when no argument is supplied. Terminal argv is shell-quoted by the host. URL templates
