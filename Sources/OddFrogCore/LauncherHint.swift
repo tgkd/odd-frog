@@ -1,29 +1,43 @@
 import OddFrogPluginAPI
 
-/// A shortcut the launcher accepts right now and what it does to the selected row.
+/// A shortcut the launcher accepts right now and what it does.
 public struct LauncherHint: Sendable, Hashable {
-    public let keys: String
+    /// One element per key cap, such as `["⌘", "↩"]`.
+    public let keys: [String]
     public let title: String
-    public init(_ keys: String, _ title: String) { self.keys = keys; self.title = title }
+    public init(_ keys: [String], _ title: String) { self.keys = keys; self.title = title }
 
-    /// Ordered by importance: a narrow launcher drops hints from the end.
-    public static func hints(for item: LauncherItem?, opensPlugin: Bool, insidePlugin: Bool, rowCount: Int) -> [LauncherHint] {
-        var hints: [LauncherHint] = []
-        if opensPlugin {
-            hints.append(LauncherHint("↩", "Open"))
-        } else if let row = item?.result, let primary = row.item.primary {
-            hints.append(LauncherHint("↩", primary.displayTitle))
-            if let secondary = row.item.secondary, secondary != primary {
-                hints.append(LauncherHint("⌘↩", secondary.displayTitle))
-            }
-        }
-        hints.append(LauncherHint("esc", insidePlugin ? "Back" : "Close"))
-        if opensPlugin || item?.result.item.primary != nil {
-            if rowCount > 1 { hints.append(LauncherHint("⌘1–\(min(rowCount, 9))", "Run Row")) }
-            hints.append(LauncherHint("⇥", "Complete"))
-            if item?.result.catalog == true { hints.append(LauncherHint("⌘I", "Settings")) }
+    /// What ↩ and ⌘↩ do to the selected row, in that order.
+    public static func rowActions(for item: LauncherItem?, opensPlugin: Bool) -> [LauncherHint] {
+        if opensPlugin { return [LauncherHint(["↩"], "Open")] }
+        guard let row = item?.result.item, let primary = row.primary else { return [] }
+        var hints = [LauncherHint(["↩"], primary.displayTitle)]
+        if let secondary = row.secondary, secondary != primary {
+            hints.append(LauncherHint(["⌘", "↩"], secondary.displayTitle))
         }
         return hints
+    }
+
+    public static func exit(insidePlugin: Bool) -> LauncherHint {
+        LauncherHint(["esc"], insidePlugin ? "Back" : "Close")
+    }
+
+    /// Every shortcut that works now, grouped the way the list shown while ⌘ is held separates them.
+    public static func all(for item: LauncherItem?, opensPlugin: Bool, insidePlugin: Bool, rowCount: Int) -> [[LauncherHint]] {
+        let actions = rowActions(for: item, opensPlugin: opensPlugin)
+        var row = actions
+        if !actions.isEmpty {
+            row.append(LauncherHint(["⇥"], "Complete"))
+            if item?.result.catalog == true, !opensPlugin { row.append(LauncherHint(["⌘", "I"], "Alias and Hotkey")) }
+        }
+        var list: [LauncherHint] = []
+        if rowCount > 1 {
+            list = [LauncherHint(["⌘", "1–\(min(rowCount, 9))"], "Run Row by Number"),
+                    LauncherHint(["⌘", "↑"], "First Row"),
+                    LauncherHint(["⌘", "↓"], "Last Row")]
+        }
+        let app = [LauncherHint(["⌘", ","], "Odd Frog Settings"), exit(insidePlugin: insidePlugin)]
+        return [row, list, app].filter { !$0.isEmpty }
     }
 }
 

@@ -6,6 +6,12 @@ final class LauncherPanel: NSPanel {
 
     var onResignKey: (() -> Void)?
     var onKeyEquivalent: ((NSEvent) -> Bool)?
+    /// ⌘ alone went down (`true`), or it was released, joined by another key, or the panel closed (`false`).
+    var onCommandHold: ((Bool) -> Void)?
+    /// A shortcut was typed while ⌘ is down.
+    var onCommandUsed: (() -> Void)?
+
+    private var modifiers: NSEvent.ModifierFlags = []
 
     private var expectedTop: NSPoint?
 
@@ -39,7 +45,21 @@ final class LauncherPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .flagsChanged {
+            let current = event.modifierFlags.intersection([.command, .shift, .option, .control])
+            if current != .command {
+                onCommandHold?(false)
+            } else if !modifiers.contains(.command) {
+                onCommandHold?(true)
+            }
+            modifiers = current
+        }
+        super.sendEvent(event)
+    }
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.type == .keyDown { onCommandUsed?() }
         if event.type == .keyDown, event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
            let onKeyEquivalent, onKeyEquivalent(event) {
             return true
@@ -60,6 +80,8 @@ final class LauncherPanel: NSPanel {
         }
         expectedTop = NSPoint(x: target.midX, y: target.maxY)
         setFrame(target, display: true)
+        // A plugin hotkey such as ⇧⌘V opens the panel with ⌘ already down; that is not a hold.
+        modifiers = NSEvent.modifierFlags.intersection([.command, .shift, .option, .control])
         makeKeyAndOrderFront(nil)
     }
 
@@ -77,6 +99,7 @@ final class LauncherPanel: NSPanel {
     }
 
     func dismiss() {
+        onCommandHold?(false)
         guard isVisible else { return }
         orderOut(nil)
     }

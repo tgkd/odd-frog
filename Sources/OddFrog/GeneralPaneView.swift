@@ -53,7 +53,7 @@ struct GeneralPaneView: View {
 
                 Toggle(isOn: Binding(get: { model.hintsOn }, set: { model.setHints($0) })) {
                     Text("Shortcut hints")
-                    Text("Shows what the keys do to the selected row at the bottom of the launcher.")
+                    Text("Shows what the keys do at the bottom of the launcher. Hold ⌘ in the launcher to see all of them, even when this is off.")
                 }
 
                 LabeledContent {

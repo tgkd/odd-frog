@@ -6,6 +6,8 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
     static let cornerRadius: CGFloat = 18
     static let queryInset: CGFloat = 10
     static let visibleRowCap = 8
+    /// Long enough that typing ⌘↩ does not flash the shortcut list.
+    static let holdDelay = Duration.milliseconds(350)
 
     let searchField = SearchField()
     let tableView = NSTableView()
@@ -17,6 +19,8 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
     private let historyStrip = HistoryStrip()
     private let hintSeparator = NSBox()
     private let hintBar = HintBar()
+    private(set) lazy var shortcutList = ShortcutListPanel()
+    private var hold: Task<Void, Never>?
     private let emptyBand = NSView()
     private let emptyLabel = NSTextField(labelWithString: "")
     private let prototype = ResultRowView()
@@ -318,6 +322,7 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
         chip.applyContentFont()
         historyStrip.applyContentFont()
         hintBar.applyContentFont()
+        shortcutList.invalidate()
         emptyLabel.font = ContentFont.current.font(.body)
         refresh(keepSelection: true)
     }
@@ -367,6 +372,7 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
         hintBar.isHidden = rows == 0 || !showsHints
         updateHints()
         onHeightChange?(preferredHeight)
+        if shortcutList.isVisible { showShortcutList() }
     }
 
     var selectedItem: LauncherItem? {
@@ -377,11 +383,41 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
 
     private func updateHints() {
         let item = selectedItem
-        hintBar.show(LauncherHint.hints(for: item, opensPlugin: item.flatMap(pluginEntry(for:)) != nil,
-                                        insidePlugin: activeTrigger != nil, rowCount: results.count))
+        hintBar.show(actions: LauncherHint.rowActions(for: item, opensPlugin: item.flatMap(pluginEntry(for:)) != nil),
+                     exit: LauncherHint.exit(insidePlugin: activeTrigger != nil))
     }
 
-    func tableViewSelectionDidChange(_ notification: Notification) { updateHints() }
+    func commandHeld(_ held: Bool) {
+        hold?.cancel()
+        hold = nil
+        guard held else {
+            if shortcutList.isVisible { shortcutList.hide() }
+            return
+        }
+        hold = Task { [weak self] in
+            try? await Task.sleep(for: Self.holdDelay)
+            guard !Task.isCancelled else { return }
+            self?.showShortcutList()
+        }
+    }
+
+    /// A shortcut typed before the list appears means the user knows it. An open list stays until ⌘ is released.
+    func commandUsed() {
+        hold?.cancel()
+        hold = nil
+    }
+
+    private func showShortcutList() {
+        guard let window = view.window, window.isVisible else { return }
+        let item = selectedItem
+        shortcutList.show(LauncherHint.all(for: item, opensPlugin: item.flatMap(pluginEntry(for:)) != nil,
+                                           insidePlugin: activeTrigger != nil, rowCount: results.count), attachedTo: window)
+    }
+
+    func tableViewSelectionDidChange(_ notification: Notification) {
+        updateHints()
+        if shortcutList.isVisible { showShortcutList() }
+    }
 
     private func select(row: Int) {
         guard !results.isEmpty else { return }

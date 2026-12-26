@@ -7,13 +7,20 @@ struct LauncherHintTests {
         .plugin(PluginResult(pluginID: "files", item: PluginItem(id: "a", title: "A", primary: primary, secondary: secondary),
                              generation: .init(), catalog: catalog, directory: .init(fileURLWithPath: "/")))
     }
-    private func hints(_ item: LauncherItem?, opensPlugin: Bool = false, insidePlugin: Bool = true, rowCount: Int = 3) -> [String] {
-        LauncherHint.hints(for: item, opensPlugin: opensPlugin, insidePlugin: insidePlugin, rowCount: rowCount).map { "\($0.keys) \($0.title)" }
+    private func text(_ hints: [LauncherHint]) -> [String] { hints.map { $0.keys.joined() + " " + $0.title } }
+    private func actions(_ item: LauncherItem?, opensPlugin: Bool = false) -> [String] {
+        text(LauncherHint.rowActions(for: item, opensPlugin: opensPlugin))
+    }
+    private func all(_ item: LauncherItem?, opensPlugin: Bool = false, insidePlugin: Bool = true, rowCount: Int = 3) -> [[String]] {
+        LauncherHint.all(for: item, opensPlugin: opensPlugin, insidePlugin: insidePlugin, rowCount: rowCount).map(text)
     }
 
     @Test func fileRowNamesOpenAndReveal() {
-        #expect(hints(item(PluginAction(.openPath, "/a"), PluginAction(.reveal, "/a")))
-            == ["↩ Open", "⌘↩ Reveal in Finder", "esc Back", "⌘1–3 Run Row", "⇥ Complete"])
+        let file = item(PluginAction(.openPath, "/a"), PluginAction(.reveal, "/a"))
+        #expect(actions(file) == ["↩ Open", "⌘↩ Reveal in Finder"])
+        #expect(all(file) == [["↩ Open", "⌘↩ Reveal in Finder", "⇥ Complete"],
+                              ["⌘1–3 Run Row by Number", "⌘↑ First Row", "⌘↓ Last Row"],
+                              ["⌘, Odd Frog Settings", "esc Back"]])
     }
 
     @Test func pluginTitleWinsOverTheKindName() {
@@ -24,18 +31,20 @@ struct LauncherHintTests {
 
     @Test func secondaryIsHiddenWhenItRepeatsThePrimary() {
         let run = PluginAction(.terminal, "ls")
-        #expect(!hints(item(run, run)).contains { $0.hasPrefix("⌘↩") })
-        #expect(!hints(item(run)).contains { $0.hasPrefix("⌘↩") })
+        #expect(actions(item(run, run)) == ["↩ Run in Terminal"])
+        #expect(actions(item(run)) == ["↩ Run in Terminal"])
     }
 
-    @Test func statusRowOffersOnlyTheWayOut() {
-        #expect(hints(item(nil), rowCount: 1) == ["esc Back"])
-        #expect(hints(nil, insidePlugin: false, rowCount: 0) == ["esc Close"])
+    @Test func statusRowHasNoRowActions() {
+        #expect(actions(item(nil)).isEmpty)
+        #expect(all(item(nil), rowCount: 1) == [["⌘, Odd Frog Settings", "esc Back"]])
+        #expect(all(nil, insidePlugin: false, rowCount: 0) == [["⌘, Odd Frog Settings", "esc Close"]])
     }
 
-    @Test func catalogRowOffersSettingsAndPluginEntryOpens() {
-        #expect(hints(item(PluginAction(.openApplication, "/a"), catalog: true), insidePlugin: false, rowCount: 12)
-            == ["↩ Open", "esc Close", "⌘1–9 Run Row", "⇥ Complete", "⌘I Settings"])
-        #expect(hints(item(nil), opensPlugin: true, insidePlugin: false, rowCount: 1).first == "↩ Open")
+    @Test func catalogRowOffersItsSettingsAndPluginEntryOpens() {
+        let app = item(PluginAction(.openApplication, "/a"), catalog: true)
+        #expect(all(app, insidePlugin: false, rowCount: 12).first == ["↩ Open", "⇥ Complete", "⌘I Alias and Hotkey"])
+        #expect(all(app, rowCount: 12)[1].first == "⌘1–9 Run Row by Number")
+        #expect(actions(item(nil), opensPlugin: true) == ["↩ Open"])
     }
 }

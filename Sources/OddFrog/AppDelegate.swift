@@ -275,6 +275,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             showSettings()
         }
         panel.onKeyEquivalent = { [weak self] event in self?.controller.handleKeyEquivalent(event) ?? false }
+        panel.onCommandHold = { [weak self] held in self?.controller.commandHeld(held) }
+        panel.onCommandUsed = { [weak self] in self?.controller.commandUsed() }
         controller.onHeightChange = { [weak self] height in
             guard let self, panel.isVisible else { return }
             panel.resize(height: height)

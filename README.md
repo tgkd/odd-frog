@@ -108,6 +108,9 @@ The bottom of the launcher shows what the keys do to the selected row, such as �
 Settings › General › Shortcut hints turns the bar off; the keys keep working. The setting is
 `[launcher] show_hints = false` in `settings.toml`.
 
+Hold ⌘ in the launcher to list every shortcut that works on the selected row. The list closes when you
+release ⌘, and it opens even when the bar is off.
+
 ### Notifications
 
 Odd Frog posts macOS notifications under its own name: the output of `silent` scripts when they
