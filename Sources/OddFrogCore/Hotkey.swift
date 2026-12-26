@@ -33,6 +33,20 @@ public struct Hotkey: Sendable, Hashable {
         return parts.joined(separator: "+")
     }
 
+    /// One element per key, modifiers first in the standard macOS order.
+    public var keyCaps: [String] {
+        let symbols: [(UInt32, String)] = [(Self.controlKey, "⌃"), (Self.optionKey, "⌥"), (Self.shiftKey, "⇧"), (Self.cmdKey, "⌘")]
+        let held = symbols.filter { modifiers & $0.0 != 0 }.map(\.1)
+        return held + [String(description.dropFirst(held.count))]
+    }
+
+    /// The keys for a row action. ⌘ alone is refused: the launcher and text editing use those combinations.
+    public static func rowShortcut(_ text: String) throws -> Hotkey {
+        let hotkey = try parse(text)
+        guard hotkey.modifiers & cmdKey != 0, hotkey.modifiers != cmdKey else { throw ParseError.rowModifiers }
+        return hotkey
+    }
+
     public var keyEquivalent: String {
         guard let name = Hotkey.keyName(for: keyCode) else { return "" }
         switch name {
@@ -64,6 +78,7 @@ public struct Hotkey: Sendable, Hashable {
         case unknownModifier(String)
         case unknownKey(String)
         case noModifier
+        case rowModifiers
 
         public var description: String {
             switch self {
@@ -71,6 +86,7 @@ public struct Hotkey: Sendable, Hashable {
             case .unknownModifier(let m): "unknown modifier '\(m)'"
             case .unknownKey(let k): "unknown key '\(k)'"
             case .noModifier: "hotkey needs at least one modifier"
+            case .rowModifiers: "a row action shortcut needs cmd and at least one of alt, ctrl or shift"
             }
         }
     }

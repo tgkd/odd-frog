@@ -6,9 +6,11 @@ final class LauncherPanel: NSPanel {
 
     var onResignKey: (() -> Void)?
     var onKeyEquivalent: ((NSEvent) -> Bool)?
-    /// ⌘ alone went down (`true`), or it was released, joined by another key, or the panel closed (`false`).
+    /// ⌘ together with another modifier: the selected row's own actions.
+    var onRowShortcut: ((NSEvent) -> Bool)?
+    /// ⌘ alone went down (`true`), or it was released or the panel closed (`false`).
     var onCommandHold: ((Bool) -> Void)?
-    /// A shortcut was typed while ⌘ is down.
+    /// A shortcut was typed, or another modifier joined, while ⌘ is down.
     var onCommandUsed: (() -> Void)?
 
     private var modifiers: NSEvent.ModifierFlags = []
@@ -48,8 +50,10 @@ final class LauncherPanel: NSPanel {
     override func sendEvent(_ event: NSEvent) {
         if event.type == .flagsChanged {
             let current = event.modifierFlags.intersection([.command, .shift, .option, .control])
-            if current != .command {
+            if !current.contains(.command) {
                 onCommandHold?(false)
+            } else if current != .command {
+                onCommandUsed?()
             } else if !modifiers.contains(.command) {
                 onCommandHold?(true)
             }
@@ -63,6 +67,10 @@ final class LauncherPanel: NSPanel {
         if event.type == .keyDown, event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
            let onKeyEquivalent, onKeyEquivalent(event) {
             return true
+        }
+        if event.type == .keyDown {
+            let held = event.modifierFlags.intersection([.command, .shift, .option, .control])
+            if held.contains(.command), held != .command, onRowShortcut?(event) == true { return true }
         }
         return super.performKeyEquivalent(with: event)
     }

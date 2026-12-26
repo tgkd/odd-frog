@@ -64,12 +64,18 @@ public enum FilesProvider {
         let remember = PluginAfter("track", payload: .object([
             "root": .string(hit.root), "path": .string(hit.relativePath), "query": .string(query),
         ]))
+        let folder = hit.isDirectory ? hit.path : url.deletingLastPathComponent().path
         return PluginItem(id: hit.path, title: url.lastPathComponent,
                           subtitle: abbreviate(url.deletingLastPathComponent().path, home: home),
                           kind: hit.isDirectory ? "Folder" : "File",
                           icon: "file:" + hit.path,
                           primary: PluginAction(.openPath, hit.path, after: remember),
-                          secondary: PluginAction(.reveal, hit.path, after: remember))
+                          secondary: PluginAction(.reveal, hit.path, after: remember),
+                          actions: [
+                              PluginAction(.copy, hit.path, after: remember, title: "Copy Path", shortcut: "alt+cmd+c"),
+                              PluginAction(.terminal, #"exec "$SHELL" -l"#, cwd: folder, after: remember,
+                                           title: "Open in Terminal", shortcut: "alt+cmd+t"),
+                          ])
     }
 
     private static func notice(_ id: String, _ title: String, _ subtitle: String, symbol: String) -> PluginItem {

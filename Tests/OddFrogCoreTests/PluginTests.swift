@@ -564,6 +564,31 @@ struct PluginTests {
         #expect(try manifest(extra: "activation = 'exclusive'\nkeyword = 'f'\nmax_results = 201").maxResults == 201)
         #expect(try manifest(extra: "activation = 'exclusive'\nkeyword = 'f'").maxResults == nil)
     }
+    @Test @MainActor func rowActionsNeedValidUniqueShortcuts() async throws {
+        func error(_ shortcuts: [String]) async throws -> Bool {
+            let root = try temp()
+            defer { try? FileManager.default.removeItem(at: root) }
+            let actions = shortcuts.map { "{'kind':'copy','value':'x','shortcut':'\($0)'}" }.joined(separator: ",")
+            _ = try fixture(root, source: """
+            import json,sys
+            for line in sys.stdin:
+              r=json.loads(line)
+              if r.get('method')=='shutdown': break
+              result={'apiVersion':2} if r['method']=='initialize' else [{'id':'a','title':'row','primary':{'kind':'copy','value':'x'},'actions':[\(actions)]}]
+              print(json.dumps({'apiVersion':2,'id':r['id'],'result':result}),flush=True)
+            """)
+            let package = PluginPackage(manifest: try manifest(id: "clip", extra: "activation = 'exclusive'\nkeyword = 'clip'"), directory: root, bundled: true)
+            let coordinator = PluginCoordinator(services: HostServiceRegistry())
+            defer { coordinator.stop() }
+            coordinator.reload(discovery: PluginDiscovery(packages: [package]), settings: [])
+            func title() -> String { coordinator.search("clip ", items: [], weights: [:], maxResults: 8).first?.item.title ?? "" }
+            try await waitUntil { title() == "row" || title().contains("shortcut") }
+            return title() != "row"
+        }
+        #expect(try await !error(["alt+cmd+c", "alt+cmd+t"]))
+        #expect(try await error(["cmd+c"]))
+        #expect(try await error(["alt+cmd+c", "cmd+alt+c"]))
+    }
     @Test @MainActor func maxResultsRaiseTheRowLimitOnlyInsideThePlugin() async throws {
         let root = try temp()
         defer { try? FileManager.default.removeItem(at: root) }

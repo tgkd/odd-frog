@@ -482,7 +482,21 @@ import OddFrogPluginAPI
         guard Set(items.map(\.id)).count == items.count, items.allSatisfy({ !$0.id.isEmpty && !$0.title.isEmpty }) else {
             throw RPCError("protocol", "Provider returned empty or duplicate item IDs/titles.")
         }
-        for item in items { for action in [item.primary, item.secondary].compactMap({ $0 }) { try validate(action, package: package) } }
+        for item in items {
+            for action in [item.primary, item.secondary].compactMap({ $0 }) + (item.actions ?? []) { try validate(action, package: package) }
+            try validateShortcuts(item.actions ?? [])
+        }
+    }
+    private func validateShortcuts(_ actions: [PluginAction]) throws {
+        var used: Set<[UInt32]> = []
+        for action in actions {
+            let hotkey: Hotkey
+            do { hotkey = try Hotkey.rowShortcut(action.shortcut ?? "") }
+            catch { throw RPCError("protocol", "Invalid row action shortcut '\(action.shortcut ?? "")': \(error).") }
+            guard used.insert([hotkey.keyCode, hotkey.modifiers]).inserted else {
+                throw RPCError("protocol", "Duplicate row action shortcut '\(action.shortcut ?? "")'.")
+            }
+        }
     }
     private func validate(_ view: PluginView, package: PluginPackage) throws {
         guard !view.id.isEmpty, !view.title.isEmpty else {

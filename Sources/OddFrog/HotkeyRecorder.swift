@@ -59,18 +59,22 @@ final class HotkeyRecorder: NSButton {
             cancelRecording()
             return
         }
-        var modifiers: UInt32 = 0
-        if flags.contains(.command) { modifiers |= Hotkey.cmdKey }
-        if flags.contains(.shift) { modifiers |= Hotkey.shiftKey }
-        if flags.contains(.option) { modifiers |= Hotkey.optionKey }
-        if flags.contains(.control) { modifiers |= Hotkey.controlKey }
-        guard let recorded = Hotkey(keyCode: UInt32(event.keyCode), modifiers: modifiers) else {
+        guard let recorded = Hotkey(keyCode: UInt32(event.keyCode), modifiers: Self.carbonModifiers(flags)) else {
             NSSound.beep()
             return
         }
         recording = false
         window?.makeFirstResponder(nil)
         onRecord?(recorded)
+    }
+
+    static func carbonModifiers(_ flags: NSEvent.ModifierFlags) -> UInt32 {
+        var modifiers: UInt32 = 0
+        if flags.contains(.command) { modifiers |= Hotkey.cmdKey }
+        if flags.contains(.shift) { modifiers |= Hotkey.shiftKey }
+        if flags.contains(.option) { modifiers |= Hotkey.optionKey }
+        if flags.contains(.control) { modifiers |= Hotkey.controlKey }
+        return modifiers
     }
 
     private func cancelRecording() {

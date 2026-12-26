@@ -60,6 +60,9 @@ The bundled `files` plugin (keyword `f`, off by default) searches your folders w
 through `scripts/fetch-fff.sh` (checksum verified, stored in `vendor/`) and copies it into
 `Contents/Frameworks`. Choose the indexed folders in Settings → Plugins → Files.
 
+On a result ↩ opens it, ⌘↩ reveals it in Finder, ⌥⌘C copies its path, and ⌥⌘T opens its folder in the
+app chosen in Settings → Plugins → Terminal.
+
 ### Emoji and symbol search (Emoji and Symbols plugins)
 
 The bundled `emoji` (keyword `emoji`) and `symbols` (keyword `sym`) plugins search by name, by common

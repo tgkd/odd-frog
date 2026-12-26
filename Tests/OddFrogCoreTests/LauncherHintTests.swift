@@ -35,6 +35,27 @@ struct LauncherHintTests {
         #expect(actions(item(run)) == ["↩ Run in Terminal"])
     }
 
+    @Test func extraActionsAreListedWithTheirKeysAndRunByThem() throws {
+        let copy = PluginAction(.copy, "/a", title: "Copy Path", shortcut: "cmd+alt+c")
+        var row = PluginItem(id: "a", title: "A", primary: PluginAction(.openPath, "/a"), actions: [copy])
+        let file = LauncherItem.plugin(PluginResult(pluginID: "files", item: row))
+        #expect(actions(file) == ["↩ Open"])
+        #expect(all(file).first == ["↩ Open", "⌥⌘C Copy Path", "⇥ Complete"])
+        let keys = try Hotkey.parse("alt+cmd+c")
+        #expect(keys.keyCaps == ["⌥", "⌘", "C"])
+        #expect(row.action(keyCode: keys.keyCode, modifiers: keys.modifiers) == copy)
+        #expect(row.action(keyCode: keys.keyCode, modifiers: Hotkey.cmdKey) == nil)
+        row.primary = nil
+        #expect(row.action(keyCode: keys.keyCode, modifiers: keys.modifiers) == nil)
+    }
+
+    @Test func rowShortcutsNeedCommandAndAnotherModifier() throws {
+        for text in ["cmd+c", "alt+c", "", "alt+cmd+nope"] {
+            #expect(throws: (any Error).self) { try Hotkey.rowShortcut(text) }
+        }
+        #expect(try Hotkey.rowShortcut("ctrl+alt+shift+cmd+space").keyCaps == ["⌃", "⌥", "⇧", "⌘", "Space"])
+    }
+
     @Test func statusRowHasNoRowActions() {
         #expect(actions(item(nil)).isEmpty)
         #expect(all(item(nil), rowCount: 1) == [["⌘, Odd Frog Settings", "esc Back"]])

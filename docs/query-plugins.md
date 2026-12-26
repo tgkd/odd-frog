@@ -143,7 +143,7 @@ providers finish and there are no live or catalog matches. Selection follows ite
 All catalog and query items use the same shape. Required: local `id` and `title`. Optional:
 `subtitle`, `kind` label, SF Symbol `symbol`, `icon` (absolute file, package-relative asset,
 `text:` glyph, `file:<absolute path>` for the Finder icon of any file or folder, or `png:<base64>` for a small inline PNG), `aliases` array, `argument: {placeholder, optional}`, `completion`, `primary`,
-`secondary`, `history`, and `answer` (see root rows above). Host identity is `plugin:<plugin-id>:<local-id>`. IDs must be unique
+`secondary`, `actions`, `history`, and `answer` (see root rows above). Host identity is `plugin:<plugin-id>:<local-id>`. IDs must be unique
 within a catalog/response. Set `history: true` for reusable catalog items; live results are always
 transient. Missing secondary action uses primary. Missing primary produces an inert status row.
 Set `multiline: true` when the full text matters, like a translation or an error message: the title
@@ -167,6 +167,12 @@ The bottom of the launcher names the selected row's `primary` action next to ↩
 action next to ⌘↩. The name is the action's `title`; without one the host uses the kind, such as `Open`
 or `Reveal in Finder`. Give every `callback` and `service` action a short `title`, because the host can
 only call it `Run`.
+
+A row can offer more than two actions in `actions`, an array of actions that each also carry a `shortcut`
+such as `alt+cmd+c`. A shortcut needs `cmd` and at least one of `alt`, `ctrl` or `shift`, because the
+launcher and text editing use ⌘ alone, and it must be unique within the row; anything else is a protocol
+error. The launcher lists these actions with their keys while ⌘ is held. They work only on a row with a
+`primary` action.
 
 `{argument}` substitutes the selected text argument. An argv element equal to `{argument}` is
 omitted when no argument is supplied. Terminal argv is shell-quoted by the host. URL templates

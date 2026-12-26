@@ -17,10 +17,13 @@ public struct PluginAction: Codable, Sendable, Hashable {
     public var after: PluginAfter?
     /// Name shown next to the action's shortcut in the launcher. Without it the host names the action by its kind.
     public var title: String?
+    /// Keys that run an entry of `PluginItem.actions`, such as `alt+cmd+c`. Unused on `primary` and `secondary`.
+    public var shortcut: String?
     public init(_ kind: Kind, _ value: String = "", payload: JSONValue? = nil,
-                argv: [String]? = nil, cwd: String? = nil, output: String? = nil, after: PluginAfter? = nil, title: String? = nil) {
+                argv: [String]? = nil, cwd: String? = nil, output: String? = nil, after: PluginAfter? = nil,
+                title: String? = nil, shortcut: String? = nil) {
         self.kind = kind; self.value = value; self.payload = payload
-        self.argv = argv; self.cwd = cwd; self.output = output; self.after = after; self.title = title
+        self.argv = argv; self.cwd = cwd; self.output = output; self.after = after; self.title = title; self.shortcut = shortcut
     }
 }
 /// Names the plugin `activate` action the host calls after a host-run action (open, reveal, paste, …).
@@ -50,6 +53,8 @@ public struct PluginItem: Codable, Sendable, Hashable {
     public var completion: String?
     public var primary: PluginAction?
     public var secondary: PluginAction?
+    /// Further actions, each with its own `shortcut`. The launcher lists them while ⌘ is held.
+    public var actions: [PluginAction]?
     public var history: Bool?
     /// The row answers the typed query outright (a calculation, a conversion), so the host drops
     /// other plugins' `root_results` rows next to it.
@@ -59,11 +64,11 @@ public struct PluginItem: Codable, Sendable, Hashable {
                 symbol: String? = nil, icon: String? = nil, aliases: [String]? = nil,
                 argument: PluginArgument? = nil, completion: String? = nil,
                 primary: PluginAction? = nil, secondary: PluginAction? = nil, history: Bool? = nil, answer: Bool? = nil,
-                multiline: Bool? = nil) {
+                multiline: Bool? = nil, actions: [PluginAction]? = nil) {
         self.id = id; self.title = title; self.subtitle = subtitle; self.kind = kind
         self.symbol = symbol; self.icon = icon; self.aliases = aliases; self.argument = argument
         self.completion = completion; self.primary = primary; self.secondary = secondary; self.history = history
-        self.answer = answer; self.multiline = multiline
+        self.answer = answer; self.multiline = multiline; self.actions = actions
     }
 }
 

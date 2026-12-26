@@ -94,7 +94,7 @@ final class ActionExecutor {
     var terminal = TerminalChoice.preset(.terminal)
     var onFailure: ((String) -> Void)?
     var onRecorded: (() -> Void)?
-    var onPluginAction: ((PluginResult, String?, Bool) -> Void)?
+    var onPluginAction: ((PluginResult, String?, PluginAction) -> Void)?
     var onActionStarted: ((PluginResult, PluginAfter) -> Void)?
     private var failureCount = 0
     private var running: [UUID: BackgroundRun] = [:]
@@ -105,9 +105,10 @@ final class ActionExecutor {
         self.notifier = notifier
     }
 
-    func run(_ item: LauncherItem, argument: String? = nil, secondary: Bool = false) {
-        guard case .plugin(let result) = item else { return }
-        onPluginAction?(result, argument, secondary)
+    /// Runs the row's primary action unless another one is given.
+    func run(_ item: LauncherItem, argument: String? = nil, action: PluginAction? = nil) {
+        guard case .plugin(let result) = item, let action = action ?? result.item.primary else { return }
+        onPluginAction?(result, argument, action)
     }
 
     func runHost(_ action: PluginAction, result: PluginResult, argument: String?) {

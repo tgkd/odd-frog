@@ -1,5 +1,6 @@
 import AppKit
 import OddFrogCore
+import OddFrogPluginAPI
 
 @MainActor
 final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTableViewDataSource, NSTableViewDelegate {
@@ -59,7 +60,8 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
     private var historyIndex: Int?
 
     let icons: IconCache
-    var onSubmit: ((LauncherItem, String?, Bool) -> Void)?
+    /// The action is `nil` for the row's primary one.
+    var onSubmit: ((LauncherItem, String?, PluginAction?) -> Void)?
     var onDismiss: (() -> Void)?
     var onHeightChange: ((CGFloat) -> Void)?
     var onReveal: ((LauncherItem) -> Void)?
@@ -452,7 +454,7 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
         refresh(keepSelection: true)
     }
 
-    private func submit(secondary: Bool = false) {
+    private func submit(_ action: PluginAction? = nil) {
         let row = tableView.selectedRow
         guard row >= 0, row < results.count else { return }
         let result = results[row]
@@ -466,7 +468,7 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
             return
         }
         onRecordQuery?(fullQuery)
-        onSubmit?(result.item, result.argument, secondary)
+        onSubmit?(result.item, result.argument, action)
     }
 
     @objc private func rowClicked(_ sender: Any?) {
@@ -476,9 +478,18 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
         submit()
     }
 
+    func handleRowShortcut(_ event: NSEvent) -> Bool {
+        guard let item = selectedItem, pluginEntry(for: item) == nil,
+              let action = item.result.item.action(keyCode: UInt32(event.keyCode), modifiers: HotkeyRecorder.carbonModifiers(event.modifierFlags)) else {
+            return false
+        }
+        submit(action)
+        return true
+    }
+
     func handleKeyEquivalent(_ event: NSEvent) -> Bool {
         if event.keyCode == 36 || event.keyCode == 76 {
-            submit(secondary: true)
+            submit(selectedItem?.result.item.secondary)
             return true
         }
         if let characters = event.charactersIgnoringModifiers, characters.count == 1,

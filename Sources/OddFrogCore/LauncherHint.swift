@@ -27,6 +27,12 @@ public struct LauncherHint: Sendable, Hashable {
         let actions = rowActions(for: item, opensPlugin: opensPlugin)
         var row = actions
         if !actions.isEmpty {
+            if !opensPlugin {
+                row += (item?.result.item.actions ?? []).compactMap { action in
+                    guard let shortcut = action.shortcut, let hotkey = try? Hotkey.rowShortcut(shortcut) else { return nil }
+                    return LauncherHint(hotkey.keyCaps, action.displayTitle)
+                }
+            }
             row.append(LauncherHint(["⇥"], "Complete"))
             if item?.result.catalog == true, !opensPlugin { row.append(LauncherHint(["⌘", "I"], "Alias and Hotkey")) }
         }
@@ -38,6 +44,17 @@ public struct LauncherHint: Sendable, Hashable {
         }
         let app = [LauncherHint(["⌘", ","], "Odd Frog Settings"), exit(insidePlugin: insidePlugin)]
         return [row, list, app].filter { !$0.isEmpty }
+    }
+}
+
+extension PluginItem {
+    /// The entry of `actions` these keys run. A row without a primary action is inert, whatever else it declares.
+    public func action(keyCode: UInt32, modifiers: UInt32) -> PluginAction? {
+        guard primary != nil else { return nil }
+        return actions?.first { action in
+            guard let shortcut = action.shortcut, let hotkey = try? Hotkey.rowShortcut(shortcut) else { return false }
+            return hotkey.keyCode == keyCode && hotkey.modifiers == modifiers
+        }
     }
 }
 
