@@ -12,10 +12,12 @@ prompt. Cancellation removes active service tasks; handlers check cancellation b
 | `reminders.read@1` | `{limit}` integer 1–2000 | Reminders snapshot | No |
 | `reminders.access@1` | `{}` | Effects, refreshQuery | Yes |
 | `reminders.complete@1` | `{id}` nonempty reminder ID | Effects, notification, refreshQuery | Yes |
+| `reminders.reschedule@1` | `{id, due, allDay}`; `due` Unix seconds; replaces dated alarms | Effects, notification, refreshQuery | Yes |
 | `reminders.create@1` | `{title, due?, allDay?}`; title trimmed 1–500 characters, `due` Unix seconds | Effects, notification, refreshQuery | Yes |
 | `notes.read@1` | `{query, limit}`; limit 1–200 | `{notes: [{id, text, modified}], truncated}` | No |
 | `notes.get@1` | `{id}` note ID | `{id, text, modified}` | No |
 | `notes.write@1` | `{id, text}`; replaces the text, ≤100,000 characters, may be empty | `{id, text, modified}` | Yes |
+| `notes.delete@1` | `{id}` note ID; moves the note's file to the Trash | Effects, notification, refreshQuery | Yes |
 | `notes.create@1` | `{text}` nonempty, ≤100,000 characters | Effects, notification, refreshQuery | Yes |
 | `notes.append@1` | `{id, text}`; result ≤100,000 characters | Effects, notification, refreshQuery | Yes |
 | `applenotes.read@1` | `{query, limit}`; limit 1–200 | `{notes: [{id, text, modified}], truncated}` | Yes |

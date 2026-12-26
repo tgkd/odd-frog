@@ -154,10 +154,11 @@ An action has `kind`, `value`, and optional `payload`, `argv`, `cwd`, `output`, 
 
 | Kind | Meaning of value |
 | --- | --- |
-| `copy` | Clipboard text |
+| `copy` / `paste` | Text to copy, or to copy and paste into the previous app |
 | `openURL` | URL, including registered app URL schemes |
 | `openPath` / `reveal` | Filesystem path |
 | `openApplication` | Absolute app path or bundle ID |
+| `quitApplication` | Absolute app path or bundle ID; asks the app to quit, hidden while it is not running |
 | `execute` | Absolute executable; argv is an array, no shell expansion |
 | `terminal` | Shell command, or executable when argv is supplied |
 | `service` | Declared versioned host capability; payload is its input |
@@ -171,8 +172,13 @@ only call it `Run`.
 A row can offer more than two actions in `actions`, an array of actions that each also carry a `shortcut`
 such as `alt+cmd+c`. A shortcut needs `cmd` and at least one of `alt`, `ctrl` or `shift`, because the
 launcher and text editing use ⌘ alone, and it must be unique within the row; anything else is a protocol
-error. The launcher lists these actions with their keys while ⌘ is held. They work only on a row with a
+error. The launcher lists these actions with their keys while ⌘ is held or after ⌘K,
+where the arrows can also pick one. They work only on a row with a
 `primary` action.
+
+An action with `staysOpen: true` leaves the launcher open. Use it for an action that changes the list,
+such as deleting or pinning a row, and return `refreshQuery` so the row updates. A shortcut runs once per
+press, however long the keys are held.
 
 `{argument}` substitutes the selected text argument. An argv element equal to `{argument}` is
 omitted when no argument is supplied. Terminal argv is shell-quoted by the host. URL templates
@@ -193,9 +199,10 @@ an opened path. Declarative packages cannot use `after`.
 
 Callbacks receive the selected item, original payload, action ID, and argument. A callback invoked
 from a document or chat window, including an editor's `save` and `submit`, also receives the editor buffer in `text`. Success effects:
-`{notification?: string, refreshCatalog: boolean, refreshQuery: boolean, view?: object, paste?: boolean}`.
+`{notification?: string, refreshCatalog: boolean, refreshQuery: boolean, view?: object, paste?: boolean, closeView?: string}`.
 `paste: true` makes the host press ⌘V in the previous app, for a callback that has put its own data on
-the clipboard. Errors use the normal structured error envelope. The host checks package generation and enablement before
+the clipboard. `closeView` names an editor view to close after its content was deleted; unsaved text keeps the
+window open. Errors use the normal structured error envelope. The host checks package generation and enablement before
 activation.
 
 ## Views

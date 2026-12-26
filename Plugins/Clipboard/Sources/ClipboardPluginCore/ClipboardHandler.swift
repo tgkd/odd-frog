@@ -38,7 +38,7 @@ public actor ClipboardHandler: ProviderHandler {
         case "query":
             return try await query(params: params)
         case "activate":
-            return try await activate(params: params)
+            return try await activate(params: params, operation: operation)
         default:
             throw RPCError("method", "Unsupported method: \(method)")
         }
@@ -104,11 +104,22 @@ public actor ClipboardHandler: ProviderHandler {
                                                      icons: icons, storage: storage, failure: failure))
     }
 
-    private func activate(params: JSONValue) async throws -> JSONValue {
+    private func activate(params: JSONValue, operation: ProviderOperation) async throws -> JSONValue {
         let activation = try params["input"].decode(PluginActivation.self)
         switch activation.actionID {
         case "paste-image":
             return try await pasteImage(id: activation.payload["id"].string ?? "")
+        case "copy-image":
+            return try await copyImage(id: activation.payload["id"].string ?? "")
+        case "save-note":
+            let id = activation.payload["id"].string ?? ""
+            guard let text = await archive.entries(generation: generation).first(where: { $0.id == id })?.text else {
+                throw RPCError("clipboard", "This clipboard entry no longer exists.")
+            }
+            return try await operation.service("notes.create@1", params: .object(["text": .string(text)]))
+        case "pin", "unpin":
+            try await archive.setPinned(activation.actionID == "pin", generation: generation, id: activation.payload["id"].string ?? "")
+            return try .encode(PluginEffects(refreshQuery: true))
         case "delete":
             try await archive.delete(generation: generation, id: activation.payload["id"].string ?? "")
             return try .encode(PluginEffects(refreshQuery: true))
@@ -139,13 +150,17 @@ public actor ClipboardHandler: ProviderHandler {
     }
 
     private func pasteImage(id: String) async throws -> JSONValue {
+        try await copyImage(id: id, paste: true)
+    }
+
+    private func copyImage(id: String, paste: Bool = false) async throws -> JSONValue {
         guard let png = await archive.imageData(generation: generation, id: id) else {
             return try .encode(PluginEffects(notification: "This image is no longer in the clipboard history.", refreshQuery: true))
         }
         guard await pasteboard.write(png: png) else {
             return try .encode(PluginEffects(notification: "The image could not be put on the clipboard."))
         }
-        return try .encode(PluginEffects(paste: true))
+        return try .encode(PluginEffects(paste: paste ? true : nil))
     }
 
     private func startPoll() {

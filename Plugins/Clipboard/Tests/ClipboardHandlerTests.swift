@@ -305,6 +305,39 @@ struct ClipboardHandlerTests {
                                                operation: operation).decode(PluginEffects.self)
         #expect(effects.paste == true)
         #expect(NSPasteboard(name: name).data(forType: .png) == png)
+        writeText("other again", to: name)
+        let copied = try await handler.handle("activate",
+                                              params: activateParams("copy-image", payload: .object(["id": .string(image.id)]), storage: root),
+                                              operation: operation).decode(PluginEffects.self)
+        #expect(copied.paste == nil)
+        #expect(NSPasteboard(name: name).data(forType: .png) == png)
+    }
+
+    @Test func savingANoteSendsTheEntryText() async throws {
+        let root = temp(); defer { try? FileManager.default.removeItem(at: root) }
+        let name = NSPasteboard.Name("odd-frog-clip-\(UUID().uuidString)")
+        let handler = ClipboardHandler(archive: ClipboardArchive(), pasteboard: ClipboardPasteboard(name: name),
+                                       interval: .milliseconds(20))
+        defer { Task { await handler.shutdown() } }
+        let notes = ProviderOperation(id: "test", service: { capability, params in
+            #expect(capability == "notes.create@1")
+            return try .encode(PluginEffects(notification: params["text"].string))
+        }, emit: { _, _ in })
+        _ = try await handler.handle("initialize", params: initParams(storage: root), operation: operation)
+        writeText("remember me", to: name)
+        var id = ""
+        try await wait {
+            let items = try? await handler.handle("query", params: queryParams("", storage: root), operation: operation).decode([PluginItem].self)
+            id = items?.first { $0.title == "remember me" }?.id ?? ""
+            return !id.isEmpty
+        }
+        let effects = try await handler.handle("activate", params: activateParams("save-note", payload: .object(["id": .string(id)]), storage: root),
+                                               operation: notes).decode(PluginEffects.self)
+        #expect(effects.notification == "remember me")
+        await #expect(throws: RPCError("clipboard", "This clipboard entry no longer exists.")) {
+            try await handler.handle("activate", params: activateParams("save-note", payload: .object(["id": .string("gone")]), storage: root),
+                                     operation: notes)
+        }
     }
 
     @Test func aRelativeHistoryFolderIsRejected() async throws {

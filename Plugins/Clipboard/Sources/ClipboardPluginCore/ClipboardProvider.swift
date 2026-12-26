@@ -55,12 +55,25 @@ public enum ClipboardProvider {
             return rows
         }
         if filter.isEmpty && available > 1 {
-            rows += matches.prefix(available - 1).map { entryRow($0, now: request.now, calendar: calendar, icon: icons[$0.id]) }
-            rows.append(clearRow(count: entries.count, storage: storage))
+            let removable = entries.count { !$0.isPinned }
+            let room = removable > 0 ? available - 1 : available
+            rows += pinnedAfterNewest(matches).prefix(room).map { entryRow($0, now: request.now, calendar: calendar, icon: icons[$0.id]) }
+            if removable > 0 {
+                rows.append(clearRow(count: removable, storage: storage))
+            }
         } else {
             rows += matches.prefix(available).map { entryRow($0, now: request.now, calendar: calendar, icon: icons[$0.id]) }
         }
         return rows
+    }
+
+    /// The newest copy keeps the first row, so opening the history and pressing Return still pastes it.
+    private static func pinnedAfterNewest(_ entries: [ClipboardEntry]) -> [ClipboardEntry] {
+        guard let newest = entries.first else {
+            return []
+        }
+        let rest = entries.dropFirst()
+        return [newest] + rest.filter(\.isPinned) + rest.filter { !$0.isPinned }
     }
 
     private static func failureRow(_ failure: String) -> PluginItem {
@@ -70,22 +83,34 @@ public enum ClipboardProvider {
 
     private static func entryRow(_ entry: ClipboardEntry, now: Date, calendar: Calendar, icon: String?) -> PluginItem {
         let isImage = entry.kind == .image
+        let id = JSONValue.object(["id": .string(entry.id)])
         let paste = isImage
-            ? PluginAction(.callback, "paste-image", payload: .object(["id": .string(entry.id)]), title: "Paste")
+            ? PluginAction(.callback, "paste-image", payload: id, title: "Paste")
             : PluginAction(.paste, entry.text ?? "")
+        let copy = isImage
+            ? PluginAction(.callback, "copy-image", payload: id, title: "Copy")
+            : PluginAction(.copy, entry.text ?? "")
+        var actions = [PluginAction(.callback, entry.isPinned ? "unpin" : "pin", payload: id,
+                                    title: entry.isPinned ? "Unpin" : "Pin", shortcut: "alt+cmd+p", staysOpen: true)]
+        if !isImage {
+            actions.append(PluginAction(.callback, "save-note", payload: id,
+                                        title: "Save to Notes", shortcut: "alt+cmd+n"))
+        }
+        actions.append(PluginAction(.callback, "delete", payload: id, title: "Delete", shortcut: "alt+cmd+delete", staysOpen: true))
+        let date = dateLabel(entry.copied, calendar: calendar, now: now)
         return PluginItem(id: entry.id, title: ClipboardEntry.title(for: entry),
-                          subtitle: dateLabel(entry.copied, calendar: calendar, now: now),
+                          subtitle: entry.isPinned ? "Pinned · \(date)" : date,
                           kind: "Clipboard",
-                          symbol: isImage ? "photo" : "doc.on.clipboard",
+                          symbol: isImage ? "photo" : (entry.isPinned ? "pin" : "doc.on.clipboard"),
                           icon: isImage ? icon : nil,
                           primary: paste,
-                          secondary: PluginAction(.callback, "delete", payload: .object(["id": .string(entry.id)]), title: "Delete"))
+                          secondary: copy, actions: actions)
     }
 
     private static func clearRow(count: Int, storage: URL?) -> PluginItem {
         let place = storage.map { "saved unencrypted in \($0.path)" } ?? "kept in memory only"
         return PluginItem(id: "clear", title: "Clear clipboard history",
-                          subtitle: "Removes \(count) entries \(place). What is on the clipboard now stays.",
+                          subtitle: "Removes \(count) entries \(place). Pinned entries and what is on the clipboard now stay.",
                           kind: "Clipboard", symbol: "trash",
                           primary: PluginAction(.callback, "clear", payload: .object([:]), title: "Clear History"))
     }

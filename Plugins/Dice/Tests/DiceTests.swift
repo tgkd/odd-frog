@@ -104,8 +104,8 @@ struct DiceProviderTests {
         #expect(rows[0].title == "24")
         #expect(rows[0].subtitle == "[3, 1, 4, 2, 4, 4] + 6")
         #expect(rows[0].answer == true)
-        #expect(rows[0].primary == PluginAction(.copy, "24"))
-        #expect(rows[0].secondary == PluginAction(.copy, "6d4 + 6: [3, 1, 4, 2, 4, 4] + 6 = 24"))
+        #expect(rows[0].primary == PluginAction(.copy, "24", title: "Copy Total"))
+        #expect(rows[0].secondary == PluginAction(.copy, "6d4 + 6: [3, 1, 4, 2, 4, 4] + 6 = 24", title: "Copy Rolls"))
     }
 
     @Test func otherQueriesGetNoRows() {
@@ -117,6 +117,19 @@ struct DiceProviderTests {
         let rows = DiceProvider.respond(to: "d20 / (d2 - 1)", die: { _ in 1 })
         #expect(rows.map(\.title) == ["Can't roll d20 / (d2 - 1)"])
         #expect(rows[0].primary == nil)
+    }
+
+    @Test func rollingAgainRefreshesTheQuery() async throws {
+        let operation = ProviderOperation(id: "test", service: { _, _ in throw RPCError("test", "No host services.") }, emit: { _, _ in })
+        let row = try #require(DiceProvider.respond(to: "d6", die: { _ in 1 }).first)
+        let action = try #require(row.actions?.first)
+        #expect(action.staysOpen == true)
+        func activate(_ id: String) async throws -> PluginEffects {
+            try await DiceHandler().handle("activate", params: .object(["input": .encode(PluginActivation(actionID: id, payload: .null, item: row, argument: nil))]),
+                                           operation: operation).decode(PluginEffects.self)
+        }
+        #expect(try await activate(action.value).refreshQuery)
+        await #expect(throws: RPCError("action", "Unknown action: other")) { try await activate("other") }
     }
 
     @Test func handlerRollsWithinTheDie() async throws {

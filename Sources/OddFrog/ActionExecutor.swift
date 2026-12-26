@@ -121,7 +121,9 @@ final class ActionExecutor {
         let id = result.historyEligible ? result.id : ""
         let name = result.item.title
         let value: String
-        if action.value.contains("{query}"), let resolved = URLTemplate.resolve(template: action.value, query: argument ?? "") {
+        // Copied text is content, not a template, unless the row takes an argument.
+        if [.copy, .paste].contains(action.kind), result.item.argument == nil { value = action.value }
+        else if action.value.contains("{query}"), let resolved = URLTemplate.resolve(template: action.value, query: argument ?? "") {
             value = resolved.absoluteString
         } else { value = action.value.replacingOccurrences(of: "{argument}", with: argument ?? "") }
         let argv = action.argv?.compactMap { text -> String? in
@@ -161,6 +163,10 @@ final class ActionExecutor {
                     if let error { self?.fail(error.localizedDescription) } else { self?.record(id) }
                 }
             }
+        case .quitApplication:
+            let running = Self.runningApplications(value)
+            guard !running.isEmpty else { fail("\(name) is not running."); return }
+            for app in running where !app.terminate() { fail("\(name) did not accept the request to quit.") }
         case .execute:
             spawn(id: id, name: name, executable: URL(fileURLWithPath: value), arguments: argv, cwd: cwd, reportOutput: action.output == "notification")
         case .terminal:
@@ -168,6 +174,12 @@ final class ActionExecutor {
             runInTerminal(id: id, name: name, command: command, cwd: cwd)
         case .callback, .service: break
         }
+    }
+
+    static func runningApplications(_ value: String) -> [NSRunningApplication] {
+        guard value.hasPrefix("/") else { return NSRunningApplication.runningApplications(withBundleIdentifier: value) }
+        let path = URL(fileURLWithPath: value).resolvingSymlinksInPath().path
+        return NSWorkspace.shared.runningApplications.filter { $0.bundleURL?.resolvingSymlinksInPath().path == path }
     }
 
     func pasteCopied(name: String) {

@@ -12,7 +12,7 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
 
     let searchField = SearchField()
     let tableView = NSTableView()
-    private let scrollView = NSScrollView()
+    private let scrollView = OverlayScrollView()
     private let contentStack = NSStackView()
     private let separator = NSBox()
     private let chip = TriggerChip()
@@ -58,11 +58,14 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
     private(set) var activeTrigger: (package: PluginPackage, trigger: PluginTrigger)?
     var history: [String] = [] { didSet { historyIndex = nil } }
     private var historyIndex: Int?
+    /// The command ↩ runs while ↑ and ↓ move through the shortcut list, and the row it belongs to.
+    private var chosen: (row: String?, command: RowCommand)?
 
     let icons: IconCache
     /// The action is `nil` for the row's primary one.
     var onSubmit: ((LauncherItem, String?, PluginAction?) -> Void)?
     var onDismiss: (() -> Void)?
+    var isAvailable: (PluginAction) -> Bool = { _ in true }
     var onHeightChange: ((CGFloat) -> Void)?
     var onReveal: ((LauncherItem) -> Void)?
     var onSettings: (() -> Void)?
@@ -135,6 +138,7 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
         tableView.refusesFirstResponder = true
 
         scrollView.documentView = tableView
+        scrollView.scrollerStyle = .overlay
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
         scrollView.drawsBackground = false
@@ -241,6 +245,7 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
     }
 
     private func moveUp() {
+        if chosen != nil { return choose(-1) }
         if historyIndex == nil, tableView.selectedRow != 0, !results.isEmpty {
             select(row: tableView.selectedRow - 1)
             return
@@ -252,6 +257,7 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
     }
 
     private func moveDown() {
+        if chosen != nil { return choose(1) }
         guard let index = historyIndex else {
             select(row: tableView.selectedRow + 1)
             return
@@ -336,7 +342,9 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
 
     func refresh(keepSelection: Bool = false) {
         guard isViewLoaded else { return }
+        if !keepSelection { closeShortcutList() }
         let selectedID = keepSelection ? selectedItem?.id : nil
+        let selectedRow = keepSelection ? max(0, tableView.selectedRow) : 0
         let query = fullQuery
         results = pluginQuery?(query, items, weights, maxResults)
             ?? SearchEngine.search(query: query, items: items, weights: weights, maxResults: maxResults)
@@ -366,7 +374,7 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
         scrollView.isHidden = rows == 0
         separator.isHidden = rows == 0 && !showsEmptyState
         if rows > 0 {
-            let row = selectedID.flatMap { id in results.firstIndex { $0.item.id == id } } ?? 0
+            let row = selectedID.flatMap { id in results.firstIndex { $0.item.id == id } } ?? min(selectedRow, rows - 1)
             select(row: row)
         }
         updateHistoryStrip()
@@ -383,6 +391,13 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
         return results[row].item
     }
 
+    /// The selected row without the actions that cannot run now, such as quitting an app that is not running.
+    private var hintedItem: LauncherItem? {
+        guard case .plugin(var result)? = selectedItem else { return nil }
+        result.item.actions = result.item.actions?.filter(isAvailable)
+        return .plugin(result)
+    }
+
     private func updateHints() {
         let item = selectedItem
         hintBar.show(actions: LauncherHint.rowActions(for: item, opensPlugin: item.flatMap(pluginEntry(for:)) != nil),
@@ -392,6 +407,7 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
     func commandHeld(_ held: Bool) {
         hold?.cancel()
         hold = nil
+        guard chosen == nil else { return }
         guard held else {
             if shortcutList.isVisible { shortcutList.hide() }
             return
@@ -411,9 +427,57 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
 
     private func showShortcutList() {
         guard let window = view.window, window.isVisible else { return }
-        let item = selectedItem
-        shortcutList.show(LauncherHint.all(for: item, opensPlugin: item.flatMap(pluginEntry(for:)) != nil,
-                                           insidePlugin: activeTrigger != nil, rowCount: results.count), attachedTo: window)
+        let list = shortcuts(choosing: chosen != nil)
+        let index = chosen.flatMap { chosen in
+            selectedItem?.id == chosen.row ? list.commands.flatMap(\.self).firstIndex(of: chosen.command) : nil
+        }
+        // The row or the command went away under the selection; ↩ must not run something else.
+        if chosen != nil, index == nil { return closeShortcutList() }
+        shortcutList.onPick = { [weak self] index in self?.pick(index) }
+        shortcutList.show(list, selected: index, attachedTo: window)
+    }
+
+    private func shortcuts(choosing: Bool) -> ShortcutList {
+        let item = hintedItem
+        return ShortcutList(for: item, opensPlugin: item.flatMap(pluginEntry(for:)) != nil,
+                            insidePlugin: activeTrigger != nil, rowCount: results.count, choosing: choosing)
+    }
+
+    /// Moves through the menu. The list then stays open after ⌘ is released.
+    private func choose(_ offset: Int) {
+        let commands = shortcuts(choosing: true).commands.flatMap(\.self)
+        guard let command = RowCommand.step(offset, from: chosen?.command, in: commands) else { return }
+        hold?.cancel()
+        hold = nil
+        chosen = (selectedItem?.id, command)
+        showShortcutList()
+    }
+
+    private func pick(_ index: Int) {
+        let commands = shortcuts(choosing: true).commands.flatMap(\.self)
+        guard commands.indices.contains(index), let chosen, chosen.row == selectedItem?.id else { return }
+        self.chosen = (chosen.row, commands[index])
+        runChosen()
+    }
+
+    private func runChosen() {
+        guard let command = chosen?.command else { return }
+        closeShortcutList()
+        switch command.effect {
+        case .primary: submit()
+        case .action(let action): submit(action)
+        case .complete: if let item = selectedItem { fill(with: item) }
+        case .customize: if let item = selectedItem { onReveal?(item) }
+        case .settings: onSettings?()
+        case .close: break
+        }
+    }
+
+    func closeShortcutList() {
+        hold?.cancel()
+        hold = nil
+        chosen = nil
+        if shortcutList.isVisible { shortcutList.hide() }
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
@@ -445,6 +509,7 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
     }
 
     private func fill(with item: LauncherItem) {
+        closeShortcutList()
         historyIndex = nil
         if let entry = pluginEntry(for: item) {
             enter(item, entry)
@@ -455,6 +520,7 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
     }
 
     private func submit(_ action: PluginAction? = nil) {
+        closeShortcutList()
         let row = tableView.selectedRow
         guard row >= 0, row < results.count else { return }
         let result = results[row]
@@ -463,7 +529,8 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
             return
         }
         if case .plugin(let live) = result.item, live.item.primary == nil { return }
-        if case .plugin(let plugin) = result.item, let spec = plugin.item.argument, !spec.optional, result.argument == nil {
+        if case .plugin(let plugin) = result.item, let spec = plugin.item.argument, !spec.optional, result.argument == nil,
+           action?.usesArgument != false {
             fill(with: result.item)
             return
         }
@@ -479,7 +546,7 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
     }
 
     func handleRowShortcut(_ event: NSEvent) -> Bool {
-        guard let item = selectedItem, pluginEntry(for: item) == nil,
+        guard let item = hintedItem, pluginEntry(for: item) == nil,
               let action = item.result.item.action(keyCode: UInt32(event.keyCode), modifiers: HotkeyRecorder.carbonModifiers(event.modifierFlags)) else {
             return false
         }
@@ -489,6 +556,10 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
 
     func handleKeyEquivalent(_ event: NSEvent) -> Bool {
         if event.keyCode == 36 || event.keyCode == 76 {
+            if chosen != nil {
+                runChosen()
+                return true
+            }
             submit(selectedItem?.result.item.secondary)
             return true
         }
@@ -498,6 +569,11 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
                 select(row: n - 1)
                 submit()
             }
+            return true
+        }
+        if event.charactersIgnoringModifiers == "k"
+            || (event.keyCode == 40 && event.charactersIgnoringModifiers?.allSatisfy(\.isASCII) == false) {
+            if chosen == nil { choose(1) } else { closeShortcutList() }
             return true
         }
         if event.charactersIgnoringModifiers == "i" {
@@ -551,16 +627,16 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
         case #selector(NSResponder.moveUp(_:)):
             moveUp()
         case #selector(NSResponder.insertNewline(_:)):
-            submit()
+            if chosen != nil { runChosen() } else { submit() }
         case #selector(NSResponder.cancelOperation(_:)):
-            if activeTrigger != nil { leavePlugin() } else { onDismiss?() }
+            if chosen != nil { closeShortcutList() } else if activeTrigger != nil { leavePlugin() } else { onDismiss?() }
         case #selector(NSResponder.deleteBackward(_:)):
             guard activeTrigger != nil, searchField.stringValue.isEmpty else { return false }
             leavePlugin()
         case #selector(NSResponder.moveToBeginningOfDocument(_:)):
-            select(row: 0)
+            if shortcutList.isVisible { choose(-1) } else { select(row: 0) }
         case #selector(NSResponder.moveToEndOfDocument(_:)):
-            select(row: results.count - 1)
+            if shortcutList.isVisible { choose(1) } else { select(row: results.count - 1) }
         case #selector(NSResponder.insertTab(_:)):
             if let item = selectedItem { fill(with: item) }
         case #selector(NSResponder.insertBacktab(_:)),

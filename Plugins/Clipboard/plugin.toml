@@ -6,10 +6,10 @@ keyword = "clip"
 hotkey = "cmd+shift+v"
 mode = "persistent"
 activation = "exclusive"
-max_results = 201
+max_results = 250
 background = true
 enabled_by_default = false
-capabilities = []
+capabilities = ["notes.create@1"]
 
 [[settings]]
 key = "storage"

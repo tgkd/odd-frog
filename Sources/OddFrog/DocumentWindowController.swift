@@ -67,6 +67,13 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         show(view, save: save, result: result, pluginName: pluginName)
     }
 
+    /// Its text was deleted elsewhere. An unsaved edit stays on screen, so it can still be copied.
+    func close(viewID: String, pluginID: String) {
+        guard let session, session.pluginID == pluginID, session.viewID == viewID,
+              !session.isDirty, session.inFlight == nil else { return }
+        discardAndClose()
+    }
+
     func pluginsDidReload() {
         guard let session, !session.invalidated else { return }
         autosave?.invalidate()

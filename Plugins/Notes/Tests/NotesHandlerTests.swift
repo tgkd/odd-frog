@@ -74,6 +74,32 @@ import OddFrogPluginAPI
         #expect(opened.view?.text == "milk")
     }
 
+    @Test func anOpenEditorCannotBringADeletedNoteBack() async throws {
+        let root = try existing(); defer { try? FileManager.default.removeItem(at: root) }
+        let store = NoteStore(directory: root, discard: { try FileManager.default.removeItem(at: $0) })
+        let id = store.newID()
+        _ = try store.write(id: id, text: "Old")
+        let deleting = ProviderOperation(id: "test", service: { capability, params in
+            guard capability == "notes.delete@1" else { throw RPCError("test", "Unexpected \(capability)") }
+            _ = try store.delete(id: params["id"].string ?? "")
+            return try .encode(PluginEffects(notification: "Moved to Trash: Old", refreshQuery: true))
+        }, emit: { _, _ in })
+        let handler = NotesHandler()
+        let payload = JSONValue.object(["id": .string(id)])
+        let effects = try await handler.handle("activate", params: params(activation("delete", payload: payload)), operation: deleting)
+            .decode(PluginEffects.self)
+        #expect(effects.closeView == id)
+        #expect(effects.refreshQuery)
+        await #expect(throws: RPCError("notes", "This note is in the Trash.")) {
+            try await handler.handle("activate", params: params(activation("save", payload: payload, text: "Old, edited")), operation: operation(root))
+        }
+        #expect(try !store.exists(id: id))
+        _ = try store.write(id: id, text: "Put back")
+        _ = try await handler.handle("activate", params: params(activation("open", payload: payload)), operation: operation(root))
+        _ = try await handler.handle("activate", params: params(activation("save", payload: payload, text: "Edited")), operation: operation(root))
+        #expect(try store.read(id: id).text == "Edited")
+    }
+
     @Test func unknownActionsAndMethodsAreRejected() async throws {
         let root = try existing(); defer { try? FileManager.default.removeItem(at: root) }
         let handler = NotesHandler()
@@ -90,8 +116,8 @@ import OddFrogPluginAPI
                                      params: params(activation("open", payload: .object(["id": .string("../escape")]))),
                                      operation: operation(root))
         }
-        await #expect(throws: RPCError("action", "Unknown action: delete")) {
-            try await handler.handle("activate", params: params(activation("delete")), operation: operation(root))
+        await #expect(throws: RPCError("action", "Unknown action: archive")) {
+            try await handler.handle("activate", params: params(activation("archive")), operation: operation(root))
         }
         await #expect(throws: RPCError("method", "Unsupported method: catalog")) {
             try await handler.handle("catalog", params: .object([:]), operation: operation(root))

@@ -251,8 +251,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsWindow.defaultHotkeys = commandHotkeys
         controller.onSubmit = { [weak self] item, argument, action in
             guard let self else { return }
-            hidePanel()
+            if (action ?? item.result.item.primary)?.staysOpen != true { hidePanel() }
             executor.run(item, argument: argument, action: action)
+        }
+        controller.isAvailable = { action in
+            action.kind != .quitApplication || !ActionExecutor.runningApplications(action.value).isEmpty
         }
         controller.onDismiss = { [weak self] in self?.hidePanel() }
         controller.onRecordQuery = { [weak self] query in
@@ -277,6 +280,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.onKeyEquivalent = { [weak self] event in self?.controller.handleKeyEquivalent(event) ?? false }
         panel.onRowShortcut = { [weak self] event in self?.controller.handleRowShortcut(event) ?? false }
         panel.onCommandHold = { [weak self] held in self?.controller.commandHeld(held) }
+        panel.onClose = { [weak self] in self?.controller.closeShortcutList() }
         panel.onCommandUsed = { [weak self] in self?.controller.commandUsed() }
         controller.onHeightChange = { [weak self] height in
             guard let self, panel.isVisible else { return }
@@ -604,6 +608,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let text = effects.notification { notifier.post(title: result.item.title, body: text, log: .nothing) }
         if effects.paste == true { executor.pasteCopied(name: result.item.title) }
         if record { executor.recordPlugin(result) }
+        if let id = effects.closeView { documents.close(viewID: id, pluginID: result.pluginID) }
         guard let view = effects.view else { return }
         switch view.kind {
         case .editor:
@@ -1017,6 +1022,12 @@ extension AppDelegate {
             guard let id = params["id"].string, !id.isEmpty else { throw RPCError("params", "A reminder ID is required.") }
             let title = try await reminders.complete(id: id)
             return try .encode(PluginEffects(notification: "Completed: \(title)", refreshQuery: true))
+        }
+        registry.register("reminders.reschedule@1", activationRequired: true) { params, _ in
+            let change = try params.decode(ReminderReschedule.self)
+            guard !change.id.isEmpty else { throw RPCError("params", "A reminder ID is required.") }
+            let title = try await reminders.reschedule(change)
+            return try .encode(PluginEffects(notification: "Rescheduled: \(title)", refreshQuery: true))
         }
         registry.register("reminders.create@1", activationRequired: true) { params, _ in
             guard let draft = try? params.decode(ReminderDraft.self), draft.isValid() else {

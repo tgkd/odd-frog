@@ -13,8 +13,11 @@ public struct ClipboardEntry: Codable, Sendable, Hashable {
     public var byteSize: Int
     public var hash: String
     public var copied: Date
+    /// Optional so that histories saved before pinning existed still load.
+    public var pinned: Bool?
+    public var isPinned: Bool { pinned == true }
     public init(id: String, kind: Kind, text: String? = nil, width: Int? = nil, height: Int? = nil,
-                byteSize: Int, hash: String, copied: Date) {
+                byteSize: Int, hash: String, copied: Date, pinned: Bool? = nil) {
         self.id = id
         self.kind = kind
         self.text = text
@@ -23,6 +26,7 @@ public struct ClipboardEntry: Codable, Sendable, Hashable {
         self.byteSize = byteSize
         self.hash = hash
         self.copied = copied
+        self.pinned = pinned
     }
     public static func title(for entry: ClipboardEntry) -> String {
         switch entry.kind {

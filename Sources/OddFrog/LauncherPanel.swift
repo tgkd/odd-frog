@@ -1,4 +1,5 @@
 import AppKit
+import OddFrogCore
 
 @MainActor
 final class LauncherPanel: NSPanel {
@@ -8,12 +9,14 @@ final class LauncherPanel: NSPanel {
     var onKeyEquivalent: ((NSEvent) -> Bool)?
     /// ⌘ together with another modifier: the selected row's own actions.
     var onRowShortcut: ((NSEvent) -> Bool)?
-    /// ⌘ alone went down (`true`), or it was released or the panel closed (`false`).
+    var onClose: (() -> Void)?
+    /// ⌘ alone went down (`true`) or was released (`false`).
     var onCommandHold: ((Bool) -> Void)?
     /// A shortcut was typed, or another modifier joined, while ⌘ is down.
     var onCommandUsed: (() -> Void)?
 
     private var modifiers: NSEvent.ModifierFlags = []
+    private var repeats = KeyRepeatFilter()
 
     private var expectedTop: NSPoint?
 
@@ -48,6 +51,7 @@ final class LauncherPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 
     override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, repeats.ignores(event.keyCode, isRepeat: event.isARepeat) { return }
         if event.type == .flagsChanged {
             let current = event.modifierFlags.intersection([.command, .shift, .option, .control])
             if !current.contains(.command) {
@@ -63,14 +67,21 @@ final class LauncherPanel: NSPanel {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if event.type == .keyDown { onCommandUsed?() }
+        if event.type == .keyDown {
+            if repeats.ignores(event.keyCode, isRepeat: event.isARepeat) { return true }
+            onCommandUsed?()
+        }
         if event.type == .keyDown, event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
            let onKeyEquivalent, onKeyEquivalent(event) {
+            repeats.ran(event.keyCode)
             return true
         }
         if event.type == .keyDown {
             let held = event.modifierFlags.intersection([.command, .shift, .option, .control])
-            if held.contains(.command), held != .command, onRowShortcut?(event) == true { return true }
+            if held.contains(.command), held != .command, onRowShortcut?(event) == true {
+                repeats.ran(event.keyCode)
+                return true
+            }
         }
         return super.performKeyEquivalent(with: event)
     }
@@ -107,7 +118,7 @@ final class LauncherPanel: NSPanel {
     }
 
     func dismiss() {
-        onCommandHold?(false)
+        onClose?()
         guard isVisible else { return }
         orderOut(nil)
     }

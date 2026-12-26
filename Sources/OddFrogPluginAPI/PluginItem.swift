@@ -4,7 +4,7 @@ public struct PluginAction: Codable, Sendable, Hashable {
     /// `paste` puts `value` on the clipboard and presses ⌘V in the app that was active before the
     /// launcher opened; `payload.png` names a PNG file to paste instead of text.
     public enum Kind: String, Codable, Sendable {
-        case copy, paste, openURL, openPath, openApplication, reveal, execute, terminal, service, callback
+        case copy, paste, openURL, openPath, openApplication, quitApplication, reveal, execute, terminal, service, callback
     }
     public var kind: Kind
     public var value: String
@@ -19,11 +19,20 @@ public struct PluginAction: Codable, Sendable, Hashable {
     public var title: String?
     /// Keys that run an entry of `PluginItem.actions`, such as `alt+cmd+c`. Unused on `primary` and `secondary`.
     public var shortcut: String?
+    /// Keeps the launcher open, for an action that changes the list, such as deleting a row.
+    public var staysOpen: Bool?
     public init(_ kind: Kind, _ value: String = "", payload: JSONValue? = nil,
                 argv: [String]? = nil, cwd: String? = nil, output: String? = nil, after: PluginAfter? = nil,
-                title: String? = nil, shortcut: String? = nil) {
+                title: String? = nil, shortcut: String? = nil, staysOpen: Bool? = nil) {
         self.kind = kind; self.value = value; self.payload = payload
         self.argv = argv; self.cwd = cwd; self.output = output; self.after = after; self.title = title; self.shortcut = shortcut
+        self.staysOpen = staysOpen
+    }
+
+    /// Whether running the action needs the argument typed after the row's name.
+    public var usesArgument: Bool {
+        if kind == .callback || kind == .service { return true }
+        return ([value] + (argv ?? [])).contains { $0.contains("{argument}") || $0.contains("{query}") }
     }
 }
 /// Names the plugin `activate` action the host calls after a host-run action (open, reveal, paste, …).

@@ -57,6 +57,25 @@ struct ClipboardArchiveTests {
         #expect(entries.first?.copied == later)
     }
 
+    @Test func pinnedEntriesSurviveTheLimitClearAndReload() async throws {
+        let archive = ClipboardArchive()
+        let dir = temp(); defer { try? FileManager.default.removeItem(at: dir) }
+        let gen = archive.nextGeneration()
+        _ = try await archive.claim(generation: gen, directory: dir, limits: limits(count: 1))
+        _ = try await archive.record(.text("keep"), image: nil, generation: gen, now: now)
+        let id = try #require(await archive.entries(generation: gen).first?.id)
+        try await archive.setPinned(true, generation: gen, id: id)
+        _ = try await archive.record(.text("one"), image: nil, generation: gen, now: now)
+        _ = try await archive.record(.text("two"), image: nil, generation: gen, now: now)
+        #expect(await archive.entries(generation: gen).map(\.text) == ["two", "keep"])
+        #expect(try await archive.clear(generation: gen) == 1)
+        let reloaded = archive.nextGeneration()
+        _ = try await archive.claim(generation: reloaded, directory: dir, limits: limits(count: 1))
+        #expect(await archive.entries(generation: reloaded).map(\.isPinned) == [true])
+        try await archive.setPinned(false, generation: reloaded, id: id)
+        #expect(try await archive.clear(generation: reloaded) == 1)
+    }
+
     @Test func recordEnforcesTheEntryLimit() async throws {
         let archive = ClipboardArchive()
         let dir = temp(); defer { try? FileManager.default.removeItem(at: dir) }

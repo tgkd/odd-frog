@@ -34,7 +34,7 @@ import FilesPluginCore
     private func registry(notes: URL) -> HostServiceRegistry {
         let services = HostServiceRegistry()
         NotesService(directory: notes).register(in: services)
-        for id in ["calendar.access@1", "calendar.create@1", "reminders.access@1", "reminders.complete@1", "reminders.create@1",
+        for id in ["calendar.access@1", "calendar.create@1", "reminders.access@1", "reminders.complete@1", "reminders.reschedule@1", "reminders.create@1",
                    "applenotes.read@1", "applenotes.create@1", "applenotes.append@1",
                    "windows.perform@1", "links.manage@1", "links.read@1", "links.write@1"] {
             services.register(id, activationRequired: true) { _, _ in throw RPCError("test", "Unexpected user activation during query.") }

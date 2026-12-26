@@ -57,8 +57,21 @@ actor RemindersService {
         reminder.isCompleted = true
         try store.save(reminder, commit: true)
         cached = nil
-        let title = reminder.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return title.isEmpty ? "Untitled reminder" : title
+        return Self.title(of: reminder)
+    }
+
+    func reschedule(_ change: ReminderReschedule) throws -> String {
+        try Task.checkCancellation()
+        try requireAccess()
+        guard let reminder = store.calendarItem(withIdentifier: change.id) as? EKReminder, !reminder.isCompleted else {
+            throw RemindersServiceError.notFound
+        }
+        // An alarm at the old time would still fire; location alarms have no date and stay.
+        for alarm in reminder.alarms ?? [] where alarm.absoluteDate != nil { reminder.removeAlarm(alarm) }
+        Self.setDue(change.due, allDay: change.allDay, on: reminder)
+        try store.save(reminder, commit: true)
+        cached = nil
+        return Self.title(of: reminder)
     }
 
     func create(_ draft: ReminderDraft) throws -> String {
@@ -69,11 +82,7 @@ actor RemindersService {
         reminder.title = draft.trimmedTitle
         reminder.calendar = list
         if let due = draft.due {
-            let units: Set<Calendar.Component> = draft.allDay
-                ? [.calendar, .timeZone, .year, .month, .day]
-                : [.calendar, .timeZone, .year, .month, .day, .hour, .minute]
-            reminder.dueDateComponents = Calendar.current.dateComponents(units, from: due)
-            if !draft.allDay { reminder.addAlarm(EKAlarm(absoluteDate: due)) }
+            Self.setDue(due, allDay: draft.allDay, on: reminder)
         }
         try store.save(reminder, commit: true)
         cached = nil
@@ -88,6 +97,19 @@ actor RemindersService {
 }
 
 extension RemindersService {
+    private static func setDue(_ due: Date, allDay: Bool, on reminder: EKReminder) {
+        let units: Set<Calendar.Component> = allDay
+            ? [.calendar, .timeZone, .year, .month, .day]
+            : [.calendar, .timeZone, .year, .month, .day, .hour, .minute]
+        reminder.dueDateComponents = Calendar.current.dateComponents(units, from: due)
+        if !allDay { reminder.addAlarm(EKAlarm(absoluteDate: due)) }
+    }
+
+    private static func title(of reminder: EKReminder) -> String {
+        let title = reminder.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return title.isEmpty ? "Untitled reminder" : title
+    }
+
     private static func item(_ reminder: EKReminder) -> ReminderItem {
         let components = reminder.dueDateComponents
         let due = components.flatMap { $0.calendar?.date(from: $0) ?? Calendar.current.date(from: $0) }

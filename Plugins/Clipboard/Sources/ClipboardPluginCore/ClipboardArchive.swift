@@ -162,12 +162,24 @@ public actor ClipboardArchive {
         try commit(next)
     }
 
+    public func setPinned(_ pinned: Bool, generation: Int, id: String) throws {
+        guard generation == owner, let index = entries.firstIndex(where: { $0.id == id }) else {
+            return
+        }
+        var next = entries
+        next[index].pinned = pinned ? true : nil
+        applyLimits(&next)
+        try commit(next)
+    }
+
+    /// Pinned entries stay: the user asked to keep them.
     public func clear(generation: Int) throws -> Int {
         guard generation == owner else {
             return 0
         }
-        let removed = entries.count
-        try commit([])
+        let kept = entries.filter(\.isPinned)
+        let removed = entries.count - kept.count
+        try commit(kept)
         return removed
     }
 
@@ -212,13 +224,15 @@ public actor ClipboardArchive {
     }
 
     private func applyLimits(_ list: inout [ClipboardEntry]) {
-        while list.count > limits.count {
-            list.removeLast()
+        var excess = list.count { !$0.isPinned } - limits.count
+        while excess > 0, let index = list.lastIndex(where: { !$0.isPinned }) {
+            list.remove(at: index)
+            excess -= 1
         }
         let cap = directory == nil ? min(limits.maxTotalImageBytes, ClipboardLimits.maxMemoryImageBytes) : limits.maxTotalImageBytes
         var total = list.reduce(0) { $0 + ($1.kind == .image ? $1.byteSize : 0) }
         while total > cap {
-            guard let index = list.lastIndex(where: { $0.kind == .image }) else {
+            guard let index = list.lastIndex(where: { $0.kind == .image && !$0.isPinned }) else {
                 break
             }
             total -= list[index].byteSize

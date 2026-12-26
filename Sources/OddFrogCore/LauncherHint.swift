@@ -21,29 +21,68 @@ public struct LauncherHint: Sendable, Hashable {
     public static func exit(insidePlugin: Bool) -> LauncherHint {
         LauncherHint(["esc"], insidePlugin ? "Back" : "Close")
     }
+}
 
-    /// Every shortcut that works now, grouped the way the list shown while ⌘ is held separates them.
-    public static func all(for item: LauncherItem?, opensPlugin: Bool, insidePlugin: Bool, rowCount: Int) -> [[LauncherHint]] {
-        let actions = rowActions(for: item, opensPlugin: opensPlugin)
-        var row = actions
-        if !actions.isEmpty {
-            if !opensPlugin {
-                row += (item?.result.item.actions ?? []).compactMap { action in
-                    guard let shortcut = action.shortcut, let hotkey = try? Hotkey.rowShortcut(shortcut) else { return nil }
-                    return LauncherHint(hotkey.keyCaps, action.displayTitle)
-                }
+/// An entry of the list that ↑ and ↓ move through.
+public struct RowCommand: Sendable, Hashable {
+    public enum Effect: Sendable, Hashable {
+        case primary
+        case action(PluginAction)
+        case complete
+        case customize
+        case settings
+        case close
+    }
+    public let hint: LauncherHint
+    public let effect: Effect
+
+    /// What the selected row itself can do.
+    public static func all(for item: LauncherItem?, opensPlugin: Bool) -> [RowCommand] {
+        let hints = LauncherHint.rowActions(for: item, opensPlugin: opensPlugin)
+        guard let first = hints.first else { return [] }
+        var commands = [RowCommand(hint: first, effect: .primary)]
+        if !opensPlugin, let row = item?.result.item {
+            if hints.count > 1, let secondary = row.secondary {
+                commands.append(RowCommand(hint: hints[1], effect: .action(secondary)))
             }
-            row.append(LauncherHint(["⇥"], "Complete"))
-            if item?.result.catalog == true, !opensPlugin { row.append(LauncherHint(["⌘", "I"], "Alias and Hotkey")) }
+            for action in row.actions ?? [] {
+                guard let shortcut = action.shortcut, let hotkey = try? Hotkey.rowShortcut(shortcut) else { continue }
+                commands.append(RowCommand(hint: LauncherHint(hotkey.keyCaps, action.displayTitle), effect: .action(action)))
+            }
         }
-        var list: [LauncherHint] = []
-        if rowCount > 1 {
-            list = [LauncherHint(["⌘", "1–\(min(rowCount, 9))"], "Run Row by Number"),
-                    LauncherHint(["⌘", "↑"], "First Row"),
-                    LauncherHint(["⌘", "↓"], "Last Row")]
+        commands.append(RowCommand(hint: LauncherHint(["⇥"], "Fill Search Field"), effect: .complete))
+        if item?.result.catalog == true, !opensPlugin {
+            commands.append(RowCommand(hint: LauncherHint(["⌘", "I"], "Alias and Hotkey"), effect: .customize))
         }
-        let app = [LauncherHint(["⌘", ","], "Odd Frog Settings"), exit(insidePlugin: insidePlugin)]
-        return [row, list, app].filter { !$0.isEmpty }
+        return commands
+    }
+
+    /// The command `offset` steps from `current`, wrapping around. Without a current one, ↓ starts at the top and ↑ at the bottom.
+    public static func step(_ offset: Int, from current: RowCommand?, in commands: [RowCommand]) -> RowCommand? {
+        guard !commands.isEmpty else { return nil }
+        guard let current, let index = commands.firstIndex(of: current) else {
+            return offset < 0 ? commands.last : commands.first
+        }
+        return commands[((index + offset) % commands.count + commands.count) % commands.count]
+    }
+}
+
+/// What the shortcut list shows: entries ↑ and ↓ can reach, then hints that only explain other keys.
+public struct ShortcutList: Sendable, Hashable {
+    public let commands: [[RowCommand]]
+    public let hints: [LauncherHint]
+
+    /// `choosing` means ↑ and ↓ already move through the commands, without ⌘.
+    public init(for item: LauncherItem?, opensPlugin: Bool, insidePlugin: Bool, rowCount: Int, choosing: Bool) {
+        let close = choosing ? LauncherHint(["esc"], "Close This List") : LauncherHint.exit(insidePlugin: insidePlugin)
+        let app = [RowCommand(hint: LauncherHint(["⌘", ","], "Odd Frog Settings"), effect: .settings),
+                   RowCommand(hint: close, effect: .close)]
+        commands = [RowCommand.all(for: item, opensPlugin: opensPlugin), app].filter { !$0.isEmpty }
+        var hints = choosing
+            ? [LauncherHint(["↑", "↓"], "Choose"), LauncherHint(["↩"], "Run Selected")]
+            : [LauncherHint(["⌘", "↑", "↓"], "Choose"), LauncherHint(["⌘", "K"], "Keep This List Open")]
+        if rowCount > 1 { hints.append(LauncherHint(["⌘", "1–\(min(rowCount, 9))"], "Run Row by Number")) }
+        self.hints = hints
     }
 }
 
@@ -65,6 +104,7 @@ extension PluginAction {
         case .copy: "Copy"
         case .paste: "Paste"
         case .openURL, .openPath, .openApplication: "Open"
+        case .quitApplication: "Quit"
         case .reveal: "Reveal in Finder"
         case .terminal: "Run in Terminal"
         case .execute, .service, .callback: "Run"

@@ -49,6 +49,18 @@ public struct RemindersSnapshot: Codable, Sendable, Equatable {
     }
 }
 
+public struct ReminderReschedule: Codable, Sendable, Equatable {
+    public var id: String
+    public var due: Date
+    public var allDay: Bool
+
+    public init(id: String, due: Date, allDay: Bool) {
+        self.id = id
+        self.due = due
+        self.allDay = allDay
+    }
+}
+
 public struct ReminderDraft: Codable, Sendable, Equatable {
     public var title: String
     public var due: Date?
