@@ -115,8 +115,8 @@ Hold ⌘ in the launcher to list every shortcut that works on the selected row. 
 release ⌘, and it opens even when the bar is off.
 
 To pick an action with the arrows, press ↓ while the list is open, or press ⌘K at any time. The list then
-stays without ⌘ and shows only what you can run: ↑ and ↓ move through all of it, Return or a click runs the action, Esc goes back to the results, and typing
-returns to the search. A quick ⌘↑ or ⌘↓, before the list appears, still jumps to the first or last row.
+stays without ⌘: ↑ and ↓ move through it, Return or a click runs the action, Esc goes back to the results, and typing
+returns to the search. The dimmed lines at the bottom only explain other keys. A quick ⌘↑ or ⌘↓, before the list appears, still jumps to the first or last row.
 
 Deleting takes ⌥⌘⌫ in Clipboard, Chat and Notes; a deleted note goes to the Trash. ⌥⌘P pins a clipboard
 entry: it stays near the top, and neither the history limit nor Clear removes it.

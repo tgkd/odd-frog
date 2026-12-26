@@ -12,15 +12,16 @@ struct LauncherHintTests {
         text(LauncherHint.rowActions(for: item, opensPlugin: opensPlugin))
     }
     private func all(_ item: LauncherItem?, opensPlugin: Bool = false, insidePlugin: Bool = true, rowCount: Int = 3) -> [[String]] {
-        LauncherHint.all(for: item, opensPlugin: opensPlugin, insidePlugin: insidePlugin, rowCount: rowCount).map(text)
+        let list = ShortcutList(for: item, opensPlugin: opensPlugin, insidePlugin: insidePlugin, rowCount: rowCount, choosing: false)
+        return list.commands.map { text($0.map(\.hint)) } + [text(list.hints)]
     }
 
     @Test func fileRowNamesOpenAndReveal() {
         let file = item(PluginAction(.openPath, "/a"), PluginAction(.reveal, "/a"))
         #expect(actions(file) == ["↩ Open", "⌘↩ Reveal in Finder"])
         #expect(all(file) == [["↩ Open", "⌘↩ Reveal in Finder", "⇥ Complete"],
-                              ["⌘1–3 Run Row by Number", "⌘↑↓ Choose Action", "⌘K Keep This List Open"],
-                              ["⌘, Odd Frog Settings", "esc Back"]])
+                              ["⌘, Odd Frog Settings", "esc Back"],
+                              ["⌘↑↓ Choose", "⌘K Keep This List Open", "⌘1–3 Run Row by Number"]])
     }
 
     @Test func pluginTitleWinsOverTheKindName() {
@@ -68,11 +69,11 @@ struct LauncherHintTests {
         #expect(try Hotkey.rowShortcut("ctrl+alt+shift+cmd+space").keyCaps == ["⌃", "⌥", "⇧", "⌘", "Space"])
     }
 
-    @Test func theMenuHoldsOnlyWhatCanBeRun() {
-        let menu = RowCommand.menu(for: item(PluginAction(.openPath, "/a")), opensPlugin: false)
-        #expect(menu.map { text($0.map(\.hint)) } == [["↩ Open", "⇥ Complete"], ["⌘, Odd Frog Settings", "esc Close This List"]])
-        #expect(menu.last?.map(\.effect) == [.settings, .close])
-        #expect(RowCommand.menu(for: item(nil), opensPlugin: false).isEmpty)
+    @Test func choosingNamesThePlainArrowsAndTheWayBack() {
+        let list = ShortcutList(for: item(PluginAction(.openPath, "/a")), opensPlugin: false, insidePlugin: false, rowCount: 1, choosing: true)
+        #expect(list.commands.map { text($0.map(\.hint)) } == [["↩ Open", "⇥ Complete"], ["⌘, Odd Frog Settings", "esc Close This List"]])
+        #expect(list.commands.last?.map(\.effect) == [.settings, .close])
+        #expect(text(list.hints) == ["↑↓ Choose", "↩ Run Selected"])
     }
 
     @Test func commandsMatchTheFirstGroupAndStepsWrap() throws {
@@ -93,16 +94,15 @@ struct LauncherHintTests {
     }
 
     @Test func statusRowHasNoRowActions() {
-        #expect(all(item(nil))[0] == ["⌘1–3 Run Row by Number", "⌘↑ First Row", "⌘↓ Last Row"])
         #expect(actions(item(nil)).isEmpty)
-        #expect(all(item(nil), rowCount: 1) == [["⌘, Odd Frog Settings", "esc Back"]])
-        #expect(all(nil, insidePlugin: false, rowCount: 0) == [["⌘, Odd Frog Settings", "esc Close"]])
+        #expect(all(item(nil), rowCount: 1) == [["⌘, Odd Frog Settings", "esc Back"], ["⌘↑↓ Choose", "⌘K Keep This List Open"]])
+        #expect(all(nil, insidePlugin: false, rowCount: 0) == [["⌘, Odd Frog Settings", "esc Close"], ["⌘↑↓ Choose", "⌘K Keep This List Open"]])
     }
 
     @Test func catalogRowOffersItsSettingsAndPluginEntryOpens() {
         let app = item(PluginAction(.openApplication, "/a"), catalog: true)
         #expect(all(app, insidePlugin: false, rowCount: 12).first == ["↩ Open", "⇥ Complete", "⌘I Alias and Hotkey"])
-        #expect(all(app, rowCount: 12)[1].first == "⌘1–9 Run Row by Number")
+        #expect(all(app, rowCount: 12).last?.last == "⌘1–9 Run Row by Number")
         #expect(actions(item(nil), opensPlugin: true) == ["↩ Open"])
     }
 }

@@ -18,25 +18,8 @@ public struct LauncherHint: Sendable, Hashable {
         return hints
     }
 
-    static let settings = LauncherHint(["⌘", ","], "Odd Frog Settings")
-
     public static func exit(insidePlugin: Bool) -> LauncherHint {
         LauncherHint(["esc"], insidePlugin ? "Back" : "Close")
-    }
-
-    /// Every shortcut that works now, grouped the way the list shown while ⌘ is held separates them.
-    public static func all(for item: LauncherItem?, opensPlugin: Bool, insidePlugin: Bool, rowCount: Int) -> [[LauncherHint]] {
-        let row = RowCommand.all(for: item, opensPlugin: opensPlugin).map(\.hint)
-        var list: [LauncherHint] = []
-        if rowCount > 1 { list.append(LauncherHint(["⌘", "1–\(min(rowCount, 9))"], "Run Row by Number")) }
-        if !row.isEmpty {
-            list.append(LauncherHint(["⌘", "↑", "↓"], "Choose Action"))
-            list.append(LauncherHint(["⌘", "K"], "Keep This List Open"))
-        } else if rowCount > 1 {
-            list += [LauncherHint(["⌘", "↑"], "First Row"), LauncherHint(["⌘", "↓"], "Last Row")]
-        }
-        let app = [settings, exit(insidePlugin: insidePlugin)]
-        return [row, list, app].filter { !$0.isEmpty }
     }
 }
 
@@ -52,14 +35,6 @@ public struct RowCommand: Sendable, Hashable {
     }
     public let hint: LauncherHint
     public let effect: Effect
-
-    /// Everything ↑ and ↓ can reach, in groups. Empty when the row can do nothing, so there is nothing to choose.
-    public static func menu(for item: LauncherItem?, opensPlugin: Bool) -> [[RowCommand]] {
-        let row = all(for: item, opensPlugin: opensPlugin)
-        guard !row.isEmpty else { return [] }
-        return [row, [RowCommand(hint: LauncherHint.settings, effect: .settings),
-                      RowCommand(hint: LauncherHint(["esc"], "Close This List"), effect: .close)]]
-    }
 
     /// What the selected row itself can do.
     public static func all(for item: LauncherItem?, opensPlugin: Bool) -> [RowCommand] {
@@ -89,6 +64,25 @@ public struct RowCommand: Sendable, Hashable {
             return offset < 0 ? commands.last : commands.first
         }
         return commands[((index + offset) % commands.count + commands.count) % commands.count]
+    }
+}
+
+/// What the shortcut list shows: entries ↑ and ↓ can reach, then hints that only explain other keys.
+public struct ShortcutList: Sendable, Hashable {
+    public let commands: [[RowCommand]]
+    public let hints: [LauncherHint]
+
+    /// `choosing` means ↑ and ↓ already move through the commands, without ⌘.
+    public init(for item: LauncherItem?, opensPlugin: Bool, insidePlugin: Bool, rowCount: Int, choosing: Bool) {
+        let close = choosing ? LauncherHint(["esc"], "Close This List") : LauncherHint.exit(insidePlugin: insidePlugin)
+        let app = [RowCommand(hint: LauncherHint(["⌘", ","], "Odd Frog Settings"), effect: .settings),
+                   RowCommand(hint: close, effect: .close)]
+        commands = [RowCommand.all(for: item, opensPlugin: opensPlugin), app].filter { !$0.isEmpty }
+        var hints = choosing
+            ? [LauncherHint(["↑", "↓"], "Choose"), LauncherHint(["↩"], "Run Selected")]
+            : [LauncherHint(["⌘", "↑", "↓"], "Choose"), LauncherHint(["⌘", "K"], "Keep This List Open")]
+        if rowCount > 1 { hints.append(LauncherHint(["⌘", "1–\(min(rowCount, 9))"], "Run Row by Number")) }
+        self.hints = hints
     }
 }
 

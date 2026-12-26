@@ -59,7 +59,7 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
     var history: [String] = [] { didSet { historyIndex = nil } }
     private var historyIndex: Int?
     /// The command ↩ runs while ↑ and ↓ move through the shortcut list, and the row it belongs to.
-    private var chosen: (row: String, command: RowCommand)?
+    private var chosen: (row: String?, command: RowCommand)?
 
     let icons: IconCache
     /// The action is `nil` for the row's primary one.
@@ -426,36 +426,36 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
 
     private func showShortcutList() {
         guard let window = view.window, window.isVisible else { return }
-        let item = hintedItem
-        let menu = commandMenu
-        let index = chosen.flatMap { chosen in item?.id == chosen.row ? menu.flatMap(\.self).firstIndex(of: chosen.command) : nil }
+        let list = shortcuts(choosing: chosen != nil)
+        let index = chosen.flatMap { chosen in
+            selectedItem?.id == chosen.row ? list.commands.flatMap(\.self).firstIndex(of: chosen.command) : nil
+        }
         // The row or the command went away under the selection; ↩ must not run something else.
         if chosen != nil, index == nil { return closeShortcutList() }
         shortcutList.onPick = { [weak self] index in self?.pick(index) }
-        let hints = index != nil ? menu.map { $0.map(\.hint) }
-            : LauncherHint.all(for: item, opensPlugin: item.flatMap(pluginEntry(for:)) != nil,
-                               insidePlugin: activeTrigger != nil, rowCount: results.count)
-        shortcutList.show(hints, selected: index, attachedTo: window)
+        shortcutList.show(list, selected: index, attachedTo: window)
     }
 
-    private var commandMenu: [[RowCommand]] {
+    private func shortcuts(choosing: Bool) -> ShortcutList {
         let item = hintedItem
-        return RowCommand.menu(for: item, opensPlugin: item.flatMap(pluginEntry(for:)) != nil)
+        return ShortcutList(for: item, opensPlugin: item.flatMap(pluginEntry(for:)) != nil,
+                            insidePlugin: activeTrigger != nil, rowCount: results.count, choosing: choosing)
     }
 
     /// Moves through the menu. The list then stays open after ⌘ is released.
     private func choose(_ offset: Int) {
-        guard let row = selectedItem?.id, let command = RowCommand.step(offset, from: chosen?.command, in: commandMenu.flatMap(\.self)) else { return }
+        let commands = shortcuts(choosing: true).commands.flatMap(\.self)
+        guard let command = RowCommand.step(offset, from: chosen?.command, in: commands) else { return }
         hold?.cancel()
         hold = nil
-        chosen = (row, command)
+        chosen = (selectedItem?.id, command)
         showShortcutList()
     }
 
     private func pick(_ index: Int) {
-        let commands = commandMenu.flatMap(\.self)
-        guard commands.indices.contains(index), let row = selectedItem?.id, chosen?.row == row else { return }
-        chosen = (row, commands[index])
+        let commands = shortcuts(choosing: true).commands.flatMap(\.self)
+        guard commands.indices.contains(index), let chosen, chosen.row == selectedItem?.id else { return }
+        self.chosen = (chosen.row, commands[index])
         runChosen()
     }
 
@@ -633,9 +633,9 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
             guard activeTrigger != nil, searchField.stringValue.isEmpty else { return false }
             leavePlugin()
         case #selector(NSResponder.moveToBeginningOfDocument(_:)):
-            if shortcutList.isVisible, !commandMenu.isEmpty { choose(-1) } else { select(row: 0) }
+            if shortcutList.isVisible { choose(-1) } else { select(row: 0) }
         case #selector(NSResponder.moveToEndOfDocument(_:)):
-            if shortcutList.isVisible, !commandMenu.isEmpty { choose(1) } else { select(row: results.count - 1) }
+            if shortcutList.isVisible { choose(1) } else { select(row: results.count - 1) }
         case #selector(NSResponder.insertTab(_:)):
             if let item = selectedItem { fill(with: item) }
         case #selector(NSResponder.insertBacktab(_:)),
