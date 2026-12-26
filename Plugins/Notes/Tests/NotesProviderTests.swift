@@ -24,7 +24,7 @@ struct NotesProviderTests {
         #expect(items[0].symbol == "note.text")
         #expect(items[0].primary == PluginAction(.callback, "open", payload: .object(["id": .string("a")]), title: "Open"))
         #expect(items[0].secondary == PluginAction(.copy, "Alpha", title: "Copy Text"))
-        #expect(items[0].actions == [PluginAction(.service, "notes.delete@1", payload: .object(["id": .string("a")]),
+        #expect(items[0].actions == [PluginAction(.callback, "delete", payload: .object(["id": .string("a")]),
                                                   title: "Move to Trash", shortcut: "alt+cmd+delete", staysOpen: true)])
         #expect(items[2].actions == nil)
         #expect(items[0].history == nil)

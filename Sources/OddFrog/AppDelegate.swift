@@ -608,6 +608,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let text = effects.notification { notifier.post(title: result.item.title, body: text, log: .nothing) }
         if effects.paste == true { executor.pasteCopied(name: result.item.title) }
         if record { executor.recordPlugin(result) }
+        if let id = effects.closeView { documents.close(viewID: id, pluginID: result.pluginID) }
         guard let view = effects.view else { return }
         switch view.kind {
         case .editor:

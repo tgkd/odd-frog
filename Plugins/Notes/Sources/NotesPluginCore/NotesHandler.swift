@@ -4,6 +4,8 @@ import OddFrogPluginAPI
 
 public actor NotesHandler: ProviderHandler {
     private var drafts = Set<String>()
+    /// An editor left open would otherwise write a deleted note back.
+    private var trashed = Set<String>()
     public init() {}
     public func handle(_ method: String, params: JSONValue, operation: ProviderOperation) async throws -> JSONValue {
         switch method {
@@ -37,7 +39,9 @@ public actor NotesHandler: ProviderHandler {
             guard let id = activation.payload["id"].string else {
                 throw RPCError("params", "A note ID is required.")
             }
-            return PluginEffects(view: NotesProvider.view(for: try await note(id, operation: operation)))
+            let opened = try await note(id, operation: operation)
+            trashed.remove(id)
+            return PluginEffects(view: NotesProvider.view(for: opened))
         case "create":
             let id = UUID().uuidString.lowercased()
             drafts.insert(id)
@@ -46,6 +50,9 @@ public actor NotesHandler: ProviderHandler {
         case "save":
             guard let id = activation.payload["id"].string else {
                 throw RPCError("params", "A note ID is required.")
+            }
+            guard !trashed.contains(id) else {
+                throw RPCError("notes", "This note is in the Trash.")
             }
             let text = activation.text ?? ""
             if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, drafts.contains(id),
@@ -56,6 +63,15 @@ public actor NotesHandler: ProviderHandler {
                 .decode(NoteRecord.self)
             drafts.remove(id)
             return PluginEffects(refreshQuery: true, view: NotesProvider.view(for: Note(saved)))
+        case "delete":
+            guard let id = activation.payload["id"].string else {
+                throw RPCError("params", "A note ID is required.")
+            }
+            var effects = try await operation.service("notes.delete@1", params: .object(["id": .string(id)])).decode(PluginEffects.self)
+            trashed.insert(id)
+            drafts.remove(id)
+            effects.closeView = id
+            return effects
         default:
             throw RPCError("action", "Unknown action: \(activation.actionID)")
         }

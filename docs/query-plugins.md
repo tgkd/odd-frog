@@ -177,7 +177,8 @@ where the arrows can also pick one. They work only on a row with a
 `primary` action.
 
 An action with `staysOpen: true` leaves the launcher open. Use it for an action that changes the list,
-such as deleting or pinning a row, and return `refreshQuery` so the row updates.
+such as deleting or pinning a row, and return `refreshQuery` so the row updates. A shortcut runs once per
+press, however long the keys are held.
 
 `{argument}` substitutes the selected text argument. An argv element equal to `{argument}` is
 omitted when no argument is supplied. Terminal argv is shell-quoted by the host. URL templates
@@ -198,9 +199,10 @@ an opened path. Declarative packages cannot use `after`.
 
 Callbacks receive the selected item, original payload, action ID, and argument. A callback invoked
 from a document or chat window, including an editor's `save` and `submit`, also receives the editor buffer in `text`. Success effects:
-`{notification?: string, refreshCatalog: boolean, refreshQuery: boolean, view?: object, paste?: boolean}`.
+`{notification?: string, refreshCatalog: boolean, refreshQuery: boolean, view?: object, paste?: boolean, closeView?: string}`.
 `paste: true` makes the host press ⌘V in the previous app, for a callback that has put its own data on
-the clipboard. Errors use the normal structured error envelope. The host checks package generation and enablement before
+the clipboard. `closeView` names an editor view to close after its content was deleted; unsaved text keeps the
+window open. Errors use the normal structured error envelope. The host checks package generation and enablement before
 activation.
 
 ## Views

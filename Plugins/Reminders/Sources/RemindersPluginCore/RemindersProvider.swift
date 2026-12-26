@@ -52,7 +52,7 @@ public enum RemindersProvider {
             return PluginItem(id: item.id, title: title.isEmpty ? "Untitled reminder" : title,
                               subtitle: details.joined(separator: " · "), kind: "Reminder",
                               symbol: "checklist", primary: openReminders,
-                              secondary: PluginAction(.service, "reminders.complete@1", payload: .object(["id": .string(item.id)]), title: "Complete"),
+                              secondary: PluginAction(.service, "reminders.complete@1", payload: .object(["id": .string(item.id)]), title: "Mark as Done"),
                               actions: postpone(item, to: start, calendar: calendar).map { [$0] })
         }
         if items.isEmpty {

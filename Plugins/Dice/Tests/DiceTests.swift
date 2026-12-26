@@ -104,8 +104,8 @@ struct DiceProviderTests {
         #expect(rows[0].title == "24")
         #expect(rows[0].subtitle == "[3, 1, 4, 2, 4, 4] + 6")
         #expect(rows[0].answer == true)
-        #expect(rows[0].primary == PluginAction(.copy, "24"))
-        #expect(rows[0].secondary == PluginAction(.copy, "6d4 + 6: [3, 1, 4, 2, 4, 4] + 6 = 24"))
+        #expect(rows[0].primary == PluginAction(.copy, "24", title: "Copy Total"))
+        #expect(rows[0].secondary == PluginAction(.copy, "6d4 + 6: [3, 1, 4, 2, 4, 4] + 6 = 24", title: "Copy Rolls"))
     }
 
     @Test func otherQueriesGetNoRows() {

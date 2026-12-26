@@ -50,7 +50,7 @@ public struct RowCommand: Sendable, Hashable {
                 commands.append(RowCommand(hint: LauncherHint(hotkey.keyCaps, action.displayTitle), effect: .action(action)))
             }
         }
-        commands.append(RowCommand(hint: LauncherHint(["⇥"], "Complete"), effect: .complete))
+        commands.append(RowCommand(hint: LauncherHint(["⇥"], "Fill Search Field"), effect: .complete))
         if item?.result.catalog == true, !opensPlugin {
             commands.append(RowCommand(hint: LauncherHint(["⌘", "I"], "Alias and Hotkey"), effect: .customize))
         }

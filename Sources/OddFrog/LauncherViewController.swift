@@ -12,7 +12,7 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
 
     let searchField = SearchField()
     let tableView = NSTableView()
-    private let scrollView = NSScrollView()
+    private let scrollView = OverlayScrollView()
     private let contentStack = NSStackView()
     private let separator = NSBox()
     private let chip = TriggerChip()
@@ -138,6 +138,7 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
         tableView.refusesFirstResponder = true
 
         scrollView.documentView = tableView
+        scrollView.scrollerStyle = .overlay
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
         scrollView.drawsBackground = false

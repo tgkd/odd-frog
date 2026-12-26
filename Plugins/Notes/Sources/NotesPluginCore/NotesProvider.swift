@@ -17,7 +17,7 @@ public enum NotesProvider {
                               subtitle: details.joined(separator: " · "), kind: "Note", symbol: "note.text",
                               primary: PluginAction(.callback, "open", payload: .object(["id": .string(note.id)]), title: "Open"),
                               secondary: blank ? nil : PluginAction(.copy, note.text, title: "Copy Text"),
-                              actions: [PluginAction(.service, "notes.delete@1", payload: .object(["id": .string(note.id)]),
+                              actions: [PluginAction(.callback, "delete", payload: .object(["id": .string(note.id)]),
                                                      title: "Move to Trash", shortcut: "alt+cmd+delete", staysOpen: true)])
         }
         return rows + [creation(filter)]

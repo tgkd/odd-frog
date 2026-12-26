@@ -132,9 +132,11 @@ public struct PluginEffects: Codable, Sendable {
     public var refreshQuery: Bool
     public var view: PluginView?
     public var paste: Bool?
+    /// ID of an editor view to close because what it shows was deleted. Unsaved text keeps the window open.
+    public var closeView: String?
     public init(notification: String? = nil, refreshCatalog: Bool = false, refreshQuery: Bool = false,
-                view: PluginView? = nil, paste: Bool? = nil) {
+                view: PluginView? = nil, paste: Bool? = nil, closeView: String? = nil) {
         self.notification = notification; self.refreshCatalog = refreshCatalog; self.refreshQuery = refreshQuery
-        self.view = view; self.paste = paste
+        self.view = view; self.paste = paste; self.closeView = closeView
     }
 }

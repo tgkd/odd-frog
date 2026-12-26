@@ -13,8 +13,8 @@ public enum DiceProvider {
         }
         let total = String(roll.total)
         return [PluginItem(id: "roll", title: total, subtitle: roll.breakdown, kind: "Dice", symbol: "dice",
-                           primary: PluginAction(.copy, total),
-                           secondary: PluginAction(.copy, "\(expression.text): \(roll.breakdown) = \(total)"),
+                           primary: PluginAction(.copy, total, title: "Copy Total"),
+                           secondary: PluginAction(.copy, "\(expression.text): \(roll.breakdown) = \(total)", title: "Copy Rolls"),
                            answer: true,
                            actions: [PluginAction(.callback, "reroll", title: "Roll Again", shortcut: "alt+cmd+r", staysOpen: true)])]
     }

@@ -19,7 +19,7 @@ struct LauncherHintTests {
     @Test func fileRowNamesOpenAndReveal() {
         let file = item(PluginAction(.openPath, "/a"), PluginAction(.reveal, "/a"))
         #expect(actions(file) == ["↩ Open", "⌘↩ Reveal in Finder"])
-        #expect(all(file) == [["↩ Open", "⌘↩ Reveal in Finder", "⇥ Complete"],
+        #expect(all(file) == [["↩ Open", "⌘↩ Reveal in Finder", "⇥ Fill Search Field"],
                               ["⌘, Odd Frog Settings", "esc Back"],
                               ["⌘↑↓ Choose", "⌘K Keep This List Open", "⌘1–3 Run Row by Number"]])
     }
@@ -53,7 +53,7 @@ struct LauncherHintTests {
         var row = PluginItem(id: "a", title: "A", primary: PluginAction(.openPath, "/a"), actions: [copy])
         let file = LauncherItem.plugin(PluginResult(pluginID: "files", item: row))
         #expect(actions(file) == ["↩ Open"])
-        #expect(all(file).first == ["↩ Open", "⌥⌘C Copy Path", "⇥ Complete"])
+        #expect(all(file).first == ["↩ Open", "⌥⌘C Copy Path", "⇥ Fill Search Field"])
         let keys = try Hotkey.parse("alt+cmd+c")
         #expect(keys.keyCaps == ["⌥", "⌘", "C"])
         #expect(row.action(keyCode: keys.keyCode, modifiers: keys.modifiers) == copy)
@@ -71,7 +71,7 @@ struct LauncherHintTests {
 
     @Test func choosingNamesThePlainArrowsAndTheWayBack() {
         let list = ShortcutList(for: item(PluginAction(.openPath, "/a")), opensPlugin: false, insidePlugin: false, rowCount: 1, choosing: true)
-        #expect(list.commands.map { text($0.map(\.hint)) } == [["↩ Open", "⇥ Complete"], ["⌘, Odd Frog Settings", "esc Close This List"]])
+        #expect(list.commands.map { text($0.map(\.hint)) } == [["↩ Open", "⇥ Fill Search Field"], ["⌘, Odd Frog Settings", "esc Close This List"]])
         #expect(list.commands.last?.map(\.effect) == [.settings, .close])
         #expect(text(list.hints) == ["↑↓ Choose", "↩ Run Selected"])
     }
@@ -101,7 +101,7 @@ struct LauncherHintTests {
 
     @Test func catalogRowOffersItsSettingsAndPluginEntryOpens() {
         let app = item(PluginAction(.openApplication, "/a"), catalog: true)
-        #expect(all(app, insidePlugin: false, rowCount: 12).first == ["↩ Open", "⇥ Complete", "⌘I Alias and Hotkey"])
+        #expect(all(app, insidePlugin: false, rowCount: 12).first == ["↩ Open", "⇥ Fill Search Field", "⌘I Alias and Hotkey"])
         #expect(all(app, rowCount: 12).last?.last == "⌘1–9 Run Row by Number")
         #expect(actions(item(nil), opensPlugin: true) == ["↩ Open"])
     }
