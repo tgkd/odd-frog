@@ -21,6 +21,7 @@ let package = Package(
         .target(name: "ClipboardPluginCore", dependencies: ["OddFrogPluginAPI"], path: "Plugins/Clipboard/Sources/ClipboardPluginCore"),
         .target(name: "CharactersPluginCore", dependencies: ["OddFrogPluginAPI"], path: "Plugins/Characters/Sources/CharactersPluginCore"),
         .target(name: "FilesPluginCore", dependencies: ["OddFrogPluginAPI"], path: "Plugins/Files/Sources/FilesPluginCore"),
+        .executableTarget(name: "OddFrogFiles", dependencies: ["FilesPluginCore", "OddFrogPluginAPI"], path: "Plugins/Files/Sources/OddFrogFiles"),
         .target(name: "TranslatePluginCore", dependencies: ["OddFrogPluginAPI"], path: "Plugins/Translate/Sources/TranslatePluginCore"),
         .target(name: "DicePluginCore", dependencies: ["OddFrogPluginAPI"], path: "Plugins/Dice/Sources/DicePluginCore"),
         .target(name: "WorkflowsPluginCore", dependencies: ["OddFrogPluginAPI", .product(name: "TOMLKit", package: "TOMLKit")], path: "Plugins/Workflows/Sources/WorkflowsPluginCore"),

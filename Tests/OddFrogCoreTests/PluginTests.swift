@@ -875,6 +875,42 @@ struct PluginTests {
         }
         await process.stop()
     }
+    @Test @MainActor func idleProviderIsStoppedAndStartsAgainOnTheNextQuery() async throws {
+        let root = try temp(); defer { try? FileManager.default.removeItem(at: root) }
+        // Each process answers with its own ID and reports idle once the query is done.
+        let source = """
+        import json,os,sys,threading
+        def send(v): print(json.dumps(dict(apiVersion=2,**v)),flush=True)
+        ready=False
+        for line in sys.stdin:
+          r=json.loads(line); m=r.get('method')
+          if m=='shutdown': break
+          if m=='initialize': ready=True; send({'id':r['id'],'result':{'apiVersion':2}})
+          elif m=='query':
+            send({'id':r['id'],'result':[{'id':'pid','title':str(os.getpid()) if ready else 'not initialized'}]})
+            threading.Timer(.2,lambda: send({'method':'idle','params':{}})).start()
+        """
+        _ = try fixture(root, source: source)
+        let package = PluginPackage(manifest: try manifest(), directory: root, bundled: true)
+        let coordinator = PluginCoordinator(services: HostServiceRegistry())
+        // The package ships an executable, so the built-in of the same ID must stay unused.
+        coordinator.builtins["fixture"] = { DocumentHandler() }
+        coordinator.reload(discovery: PluginDiscovery(packages: [package]), settings: [], storage: root)
+        defer { coordinator.stop() }
+        func pid(_ query: String) async throws -> pid_t {
+            var title: String?
+            try await waitUntil {
+                title = coordinator.search(query, items: [], weights: [:], maxResults: 8).first?.item.title
+                return title != nil || !coordinator.failures.isEmpty
+            }
+            #expect(coordinator.failures.isEmpty)
+            return try #require(title.flatMap(pid_t.init))
+        }
+        let first = try await pid("one")
+        try await waitUntil { kill(first, 0) != 0 }
+        #expect(coordinator.failures.isEmpty)
+        #expect(try await pid("two") != first)
+    }
     func settle(_ condition: @Sendable () async -> Bool) async throws {
         let deadline = ContinuousClock.now.advanced(by: .seconds(5))
         while await !condition() {

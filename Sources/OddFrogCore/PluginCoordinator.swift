@@ -18,6 +18,7 @@ import OddFrogPluginAPI
     private var queryGeneration = UUID()
     private var processes: [String: any ProviderTransport] = [:]
     private var initialization: [String: Task<Void, any Error>] = [:]
+    private var requests: [String: Int] = [:]
     private var catalogDirty = Set<String>()
     private var settingsTasks: [String: Task<Void, Never>] = [:]
     private var catalogTasks: [String: Task<Void, Never>] = [:]
@@ -148,7 +149,9 @@ import OddFrogPluginAPI
             await self?.event(method, params: params, package: package, generation: token)
         }
         let transport: any ProviderTransport
-        if package.bundled, let factory = builtins[id] {
+        // A bundled package that ships its own executable runs in it, so its memory can be given back.
+        let separate = package.manifest.executable != nil && FileManager.default.isExecutableFile(atPath: package.executable.path)
+        if package.bundled, !separate, let factory = builtins[id] {
             transport = LocalProvider(handler: factory(), event: event)
         } else {
             transport = PluginProcess(executable: package.executable, persistent: package.manifest.mode == .persistent, event: event)
@@ -161,6 +164,7 @@ import OddFrogPluginAPI
         switch method {
         case "catalogChanged": if package.manifest.catalog { refreshCatalog(package) }
         case "queryInvalidated": invalidate()
+        case "idle": retire(package)
         case "messageDelta":
             do {
                 let delta = try params.decode(PluginMessageDelta.self)
@@ -171,6 +175,13 @@ import OddFrogPluginAPI
         case "failure": fail(package, error: RPCError("protocol", params.string ?? "Provider failed."))
         default: break
         }
+    }
+    /// Stops a provider that has nothing to do. The next request starts and initializes a new one.
+    private func retire(_ package: PluginPackage) {
+        let id = package.manifest.id
+        guard requests[id, default: 0] == 0, let process = processes.removeValue(forKey: id) else { return }
+        initialization[id] = nil
+        Task { await process.stop() }
     }
     private func initialize(_ package: PluginPackage) -> Task<Void, any Error> {
         let id = package.manifest.id
@@ -214,7 +225,11 @@ import OddFrogPluginAPI
         }
     }
     private func perform(_ method: String, package: PluginPackage, params: JSONValue, timeout: Duration?, activated: Bool = false) async throws -> JSONValue {
-        let token = generation
+        let token = generation, id = package.manifest.id
+        requests[id, default: 0] += 1
+        defer { requests[id, default: 1] -= 1 }
+        // The provider may have been retired after the caller saw it initialized.
+        if method != "initialize" { try await initialize(package).value }
         let secretValues = await resolveSecrets(package)
         guard token == generation else { throw CancellationError() }
         var requestContext = contexts[package.manifest.id] ?? PluginContext()

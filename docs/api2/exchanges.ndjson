@@ -6,6 +6,7 @@
 {"apiVersion":2,"id":"action","result":{"notification":"1 hello","refreshCatalog":true,"refreshQuery":false}}
 {"apiVersion":2,"method":"catalogChanged","params":{}}
 {"apiVersion":2,"method":"queryInvalidated","params":{}}
+{"apiVersion":2,"method":"idle","params":{}}
 {"apiVersion":2,"method":"cancel","params":{"requestID":"query-old"}}
 {"apiVersion":2,"id":"query-old","error":{"code":"cancelled","message":"Cancelled"}}
 {"apiVersion":2,"id":"null-result","result":null}
