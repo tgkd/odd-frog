@@ -3,10 +3,10 @@
 set -euo pipefail
 
 root="${0:A:h:h}"
-tag="v0.11.0"
+tag="v0.12.1"
 case "$(uname -m)" in
-  arm64)  arch="aarch64"; sha="d052aae92b8d89f4734399aa53f80a327c4931f1b5dea0a7d96f9c488229ba43" ;;
-  x86_64) arch="x86_64";  sha="bc360aeb6eec256ecc0ae4c3aaae83efd5928e823c04b47c87d8bdb395b7a39c" ;;
+  arm64)  arch="aarch64"; sha="913b3a77d8586a6357584afebc2b5e1cfa53db5fc8f65ccc7332b0fda59ecd56" ;;
+  x86_64) arch="x86_64";  sha="27a740268eab0ce2dbfbb2f48f9d15c30ce119fa27225d0748bcb8d9199ed1d2" ;;
   *) echo "Unsupported architecture: $(uname -m)" >&2; exit 1 ;;
 esac
 
