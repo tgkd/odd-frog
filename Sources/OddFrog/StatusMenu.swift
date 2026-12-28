@@ -9,6 +9,14 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
     var hotkey = Hotkey.default
     var lastFailure: String?
+    var note: String? {
+        didSet {
+            item.length = note == nil ? NSStatusItem.squareLength : NSStatusItem.variableLength
+            item.button?.imagePosition = note == nil ? .imageOnly : .imageLeading
+            item.button?.title = note ?? ""
+        }
+    }
+    var onClearNote: (() -> Void)?
     var onCancelAction: (() -> Void)?
     var onRetryMigration: (() -> Void)?
     var onShow: (() -> Void)?
@@ -32,6 +40,11 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         menu.removeAllItems()
         if onRetryMigration != nil { menu.addItem(action("Retry Migration", #selector(retryMigration))) }
         if onCancelAction != nil { menu.addItem(action("Cancel Plugin Action", #selector(cancelAction))) }
+        if let note {
+            let clear = action("Clear Status", #selector(clearNote))
+            clear.subtitle = note
+            menu.addItem(clear)
+        }
         let showItem = action("Show", #selector(show))
         showItem.keyEquivalent = hotkey.keyEquivalent
         showItem.keyEquivalentModifierMask = keyEquivalentModifiers
@@ -88,6 +101,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     }
 
     @objc private func cancelAction() { onCancelAction?(); onCancelAction = nil }
+    @objc private func clearNote() { onClearNote?() }
     @objc private func retryMigration() { onRetryMigration?() }
     @objc private func show() { onShow?() }
     @objc private func openSettings() { onSettings?() }

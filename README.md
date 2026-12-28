@@ -143,6 +143,20 @@ open -g "odd-frog://notify?title=Download%20complete&body=clip.mp4"
 /usr/bin/jq -rn --arg t "$title" --arg b "$body" '"odd-frog://notify?title=\($t|@uri)&body=\($b|@uri)"'
 ```
 
+### Menu bar status
+
+A script can show a short text next to the menu bar icon with the `odd-frog://status` URL:
+
+```
+open -g "odd-frog://status?text=Awake%20until%2016:39&until=1798457993"
+open -g "odd-frog://status"
+```
+
+`text` is percent-encoded and holds up to 40 characters. `until` is optional, in Unix seconds and at most a year ahead: the
+text disappears at that time and comes back if Odd Frog restarts earlier. A text without `until` stays until
+Odd Frog quits. There is one text at a time, a new one replaces it. The URL without `text` clears it, and so does
+Clear Status in the menu.
+
 ### Signing and permissions
 
 `SIGN` defaults to an ad-hoc signature (`-`). Rebuilding changes that identity and can invalidate
