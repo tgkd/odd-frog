@@ -1,6 +1,5 @@
 import Foundation
-import Synchronization
-import TOMLKit
+import TOML
 import OddFrogPluginAPI
 
 public struct PluginSettingDefinition: Codable, Sendable, Equatable {
@@ -286,14 +285,9 @@ public enum PluginError: Error, CustomStringConvertible {
 public struct PluginDiscovery: Sendable {
     public var packages: [PluginPackage]
     public var errors: [String]
-    /// Manifests of the last scan by file text. TOMLKit never frees what it parses, so parsing every
-    /// unchanged manifest again on each reload would leak.
-    private static let parsed = Mutex<[String: PluginManifest]>([:])
     public init(packages: [PluginPackage], errors: [String] = []) { self.packages = packages; self.errors = errors }
     public static func scan(bundled: URL?, user: URL) -> Self {
         var errors: [String] = []
-        let known = parsed.withLock { $0 }
-        var current: [String: PluginManifest] = [:]
         func read(_ root: URL?, bundled: Bool) -> [String: PluginPackage] {
             guard let root, FileManager.default.fileExists(atPath: root.path) else { return [:] }
             var packages: [String: PluginPackage] = [:]
@@ -303,9 +297,7 @@ public struct PluginDiscovery: Sendable {
                     let file = folder.appendingPathComponent("plugin.toml")
                     guard FileManager.default.fileExists(atPath: file.path) else { continue }
                     do {
-                        let text = try String(contentsOf: file, encoding: .utf8)
-                        let manifest = try known[text] ?? PluginManifest.parse(text)
-                        current[text] = manifest
+                        let manifest = try PluginManifest.parse(String(contentsOf: file, encoding: .utf8))
                         if packages[manifest.id] != nil { duplicates.insert(manifest.id) }
                         packages[manifest.id] = PluginPackage(manifest: manifest, directory: folder, bundled: bundled)
                     } catch { errors.append("\(folder.path): \(error)") }
@@ -315,7 +307,6 @@ public struct PluginDiscovery: Sendable {
             return packages
         }
         let merged = read(bundled, bundled: true).merging(read(user, bundled: false)) { _, user in user }
-        parsed.withLock { [current] in $0 = current }
         return Self(packages: merged.values.sorted {
             if $0.manifest.order != $1.manifest.order { return $0.manifest.order < $1.manifest.order }
             return $0.manifest.id < $1.manifest.id

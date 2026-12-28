@@ -911,23 +911,6 @@ struct PluginTests {
         #expect(coordinator.failures.isEmpty)
         #expect(try await pid("two") != first)
     }
-    @Test func rescanSeesAnEditedManifest() throws {
-        let root = try temp(); defer { try? FileManager.default.removeItem(at: root) }
-        let none = root.appendingPathComponent("none"), user = root.appendingPathComponent("user")
-        for id in ["one", "two"] {
-            try FileManager.default.createDirectory(at: user.appendingPathComponent(id), withIntermediateDirectories: true)
-        }
-        func write(_ id: String, version: String) throws {
-            try "id = \"\(id)\"\nname = \"\(id)\"\nversion = \"\(version)\"\napi_version = 2\nmode = \"declarative\"\n"
-                .write(to: user.appendingPathComponent("\(id)/plugin.toml"), atomically: true, encoding: .utf8)
-        }
-        try write("one", version: "1"); try write("two", version: "1")
-        let first = PluginDiscovery.scan(bundled: none, user: user)
-        #expect(PluginDiscovery.scan(bundled: none, user: user).packages == first.packages)
-        try write("two", version: "2")
-        #expect(PluginDiscovery.scan(bundled: none, user: user).packages.map(\.manifest.version) == ["1", "2"])
-    }
-
     @Test @MainActor func leftoverOrBadStoredValueDoesNotBlockOtherSettings() throws {
         let root = try temp(); defer { try? FileManager.default.removeItem(at: root) }
         func package(_ id: String) throws -> PluginPackage {

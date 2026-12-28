@@ -1,5 +1,5 @@
 import Foundation
-import TOMLKit
+import TOML
 
 public struct ItemOverride: Codable, Sendable, Equatable {
     public var id: String
@@ -296,15 +296,15 @@ public struct Settings: Codable, Sendable, Equatable {
                 return o
             }
             return settings
-        } catch let error as TOMLParseError {
-            throw ConfigError.toml("\(error.source.begin.line):\(error.source.begin.column) \(error.description)")
+        } catch TOMLDecodingError.invalidSyntax(let line, let column, let message) {
+            throw ConfigError.toml("\(line):\(column) \(message)")
         } catch {
             throw ConfigError.toml(String(describing: error))
         }
     }
 
     public func serialized() throws -> String {
-        try TOMLEncoder().encode(self)
+        try TOMLEncoder.sorted.encodeToString(self)
     }
 }
 
