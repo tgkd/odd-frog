@@ -108,6 +108,8 @@ Requests and responses have a nonempty string `id`; events do not. Responses ech
 Errors are `{ "code": "query", "message": "Try another query" }`. An explicit JSON `null` is a valid
 result. Unknown response IDs, malformed envelopes, crashes, oversized messages, and deadlines stop
 the provider until Reload Plugins. Ordinary query and action errors remain recoverable.
+A bundled package that runs in its own process gets more chances: the host starts it again for the next
+request and stops it for good only after three such failures in a row.
 
 Host operations use `params = {apiVersion: 2, context: {...}, input: ...}`:
 

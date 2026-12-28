@@ -15,6 +15,7 @@ public actor FilesHandler: ProviderHandler {
         /// Re-reading a big tree costs seconds of CPU, a small one next to nothing, so big trees may lag behind more.
         var tolerance: TimeInterval { min(600, max(30, Double(size) / 1_000_000 * 15)) }
     }
+    private enum ScanResult { case changed, unchanged, failed(String) }
 
     /// Enough candidates to survive deleted files and a boost that reorders them.
     private static let candidates = 200
@@ -33,6 +34,11 @@ public actor FilesHandler: ProviderHandler {
     private var history: OpenHistory?
     private var emit: (@Sendable (String) async -> Void)?
     private var refresh: Task<Void, Never>?
+    /// Tells the current refresh from a cancelled one that is still on its way back to the actor.
+    private var refreshRun = 0
+    private var scanFailure: String?
+    /// Rows already sent no longer match the lists, so the host has to ask again after the refresh.
+    private var outdated = false
     private var idle: Task<Void, Never>?
     private var swaps = 0
 
@@ -77,8 +83,10 @@ public actor FilesHandler: ProviderHandler {
     // No suspension points between closing and reopening: actor reentrancy would otherwise let a second
     // configure run in between and leave duplicate or twice-closed handles.
     private func configure(_ context: PluginContext) {
+        var seen = Set<String>()
         let requested = (context.settings["folders"]?.array ?? []).compactMap(\.string)
             .map { ($0 as NSString).expandingTildeInPath }
+            .filter { seen.insert($0).inserted }
         guard requested != folders else { return }
         closeIndexes()
         folders = requested
@@ -89,10 +97,11 @@ public actor FilesHandler: ProviderHandler {
         guard let library else { return }
         let storage = URL(fileURLWithPath: context.storagePath)
         history = OpenHistory(file: storage.appendingPathComponent("opened.json"))
+        Self.removeLists(in: storage, except: Set(requested.map(Self.folderName)))
         for root in requested {
             var isDirectory: ObjCBool = false
             guard FileManager.default.fileExists(atPath: root, isDirectory: &isDirectory), isDirectory.boolValue else { continue }
-            let folder = storage.appendingPathComponent("index-" + Self.fingerprint(root))
+            let folder = storage.appendingPathComponent(Self.folderName(root))
             var index = Index(root: root, file: folder.appendingPathComponent(library.identity + ".files"))
             load(&index, from: library)
             indexes.append(index)
@@ -116,6 +125,9 @@ public actor FilesHandler: ProviderHandler {
     private func closeIndexes() {
         refresh?.cancel()
         refresh = nil
+        refreshRun += 1
+        scanFailure = nil
+        outdated = false
         if let library {
             for handle in indexes.compactMap(\.handle) { library.close(handle) }
         }
@@ -130,34 +142,64 @@ public actor FilesHandler: ProviderHandler {
             return abs(checkedAt.timeIntervalSinceNow) > tolerance
         }
         guard !stale.isEmpty else { return }
-        let scan = scan, jobs = stale.map { (root: $0.root, file: $0.file, urgent: $0.handle == nil) }
+        let scan = scan, run = refreshRun, jobs = stale.map { (root: $0.root, file: $0.file, urgent: $0.handle == nil) }
         refresh = Task { [weak self] in
             for job in jobs {
-                Self.prepare(job.file)
-                let failure: String?
-                do {
-                    try await scan(job.root, job.file.path, job.urgent)
-                    failure = nil
-                } catch { failure = "\(error)" }
+                let result = await Self.rescan(job.root, into: job.file, urgent: job.urgent, scan: scan)
+                await self?.finishScan(of: job.root, result: result, run: run)
                 guard !Task.isCancelled else { return }
-                await self?.finishScan(of: job.root, failure: failure)
             }
-            guard !Task.isCancelled else { return }
-            await self?.finishRefresh()
+            await self?.finishRefresh(run: run)
         }
     }
 
-    private func finishScan(of root: String, failure: String?) {
-        guard let library, let position = indexes.firstIndex(where: { $0.root == root }) else { return }
-        if failure == nil { load(&indexes[position], from: library) }
-        if failure != nil || indexes[position].handle == nil { indexes[position].checkedAt = Date() }
-        loadFailure = indexes.allSatisfy { $0.handle == nil } ? failure ?? loadFailure : nil
+    /// Writes the new list next to the old one, so an unchanged folder costs neither a swap nor new rows.
+    private static func rescan(_ root: String, into file: URL, urgent: Bool, scan: FolderScan.Run) async -> ScanResult {
+        let files = FileManager.default, folder = file.deletingLastPathComponent()
+        let fresh = file.deletingPathExtension().appendingPathExtension("new.files")
+        do {
+            try files.createDirectory(at: folder, withIntermediateDirectories: true)
+            clean(folder, keeping: file.lastPathComponent)
+            try await scan(root, fresh.path, urgent)
+            try Task.checkCancellation()
+            if files.contentsEqual(atPath: fresh.path, andPath: file.path) {
+                try files.setAttributes([.modificationDate: Date()], ofItemAtPath: file.path)
+                try files.removeItem(at: fresh)
+                return .unchanged
+            }
+            guard rename(fresh.path, file.path) == 0 else {
+                throw FffLibrary.LoadError(description: "Could not save the list of \(root): \(String(cString: strerror(errno)))")
+            }
+            return .changed
+        } catch { return .failed("\(error)") }
     }
 
-    private func finishRefresh() async {
+    private func finishScan(of root: String, result: ScanResult, run: Int) {
+        guard run == refreshRun, let library, let position = indexes.firstIndex(where: { $0.root == root }) else { return }
+        switch result {
+        case .failed(let reason): scanFailure = scanFailure ?? reason
+        case .unchanged where indexes[position].handle != nil: break
+        case .changed, .unchanged:
+            load(&indexes[position], from: library)
+            outdated = true
+        }
+        indexes[position].checkedAt = Date()
+        if indexes[position].handle != nil { loadFailure = nil }
+    }
+
+    private func finishRefresh(run: Int) async {
+        guard run == refreshRun else { return }
         refresh = nil
+        // Known only now: while another folder is still being read, search is not unavailable.
+        if indexes.allSatisfy({ $0.handle == nil }), let scanFailure, scanFailure != loadFailure {
+            loadFailure = scanFailure
+            outdated = true
+        }
+        scanFailure = nil
+        let notify = outdated
+        outdated = false
         scheduleIdle()
-        await emit?("queryInvalidated")
+        if notify { await emit?("queryInvalidated") }
     }
 
     /// Tells the host that this process may go. The host starts a new one for the next request.
@@ -167,8 +209,14 @@ public actor FilesHandler: ProviderHandler {
         let delay = swaps >= Self.maxSwaps ? min(idleDelay, .seconds(1)) : idleDelay
         idle = Task { [weak self] in
             guard (try? await Task.sleep(for: delay)) != nil else { return }
-            await self?.emit?("idle")
+            await self?.reportIdle()
         }
+    }
+
+    private func reportIdle() async {
+        // A request may have come in between the end of the sleep and this call.
+        guard !Task.isCancelled, refresh == nil else { return }
+        await emit?("idle")
     }
 
     private func track(_ activation: PluginActivation) throws {
@@ -194,13 +242,17 @@ public actor FilesHandler: ProviderHandler {
             // The lists may be minutes old, so a file can be gone by now.
             hits = Array(FilesProvider.merge(groups).lazy.filter { Self.exists($0.path) }.prefix(limit))
         }
+        // The "Indexing…" row has to go when the refresh ends, even if no list changes.
+        if refresh != nil, hits.isEmpty, !request.root { outdated = true }
         return FilesProvider.respond(to: request, state: .ready(scanning: refresh != nil), hits: hits, home: home)
     }
 
     private func search(_ index: Index, for text: String, library: FffLibrary) -> [FileHit] {
         guard let handle = index.handle, let found = try? library.search(handle, query: text, limit: Self.candidates) else { return [] }
+        let frequency = history?.frequency(root: index.root) ?? { _ in 0 }
         var hits = found.map {
-            FileHit(root: index.root, relativePath: $0.relativePath, isDirectory: $0.isDirectory, score: $0.score)
+            FileHit(root: index.root, relativePath: $0.relativePath, isDirectory: $0.isDirectory,
+                    score: $0.score + $0.score * frequency($0.relativePath) / 100)
         }
         guard let boost = history?.boost(root: index.root, query: text) else { return hits }
         if let position = hits.firstIndex(where: { $0.relativePath == boost.path }) {
@@ -220,14 +272,26 @@ public actor FilesHandler: ProviderHandler {
     }
 
     /// Drops lists written by another library build and leftovers of an interrupted scan.
-    private static func prepare(_ file: URL) {
-        let folder = file.deletingLastPathComponent(), files = FileManager.default
-        try? files.createDirectory(at: folder, withIntermediateDirectories: true)
+    private static func clean(_ folder: URL, keeping kept: String?) {
+        let files = FileManager.default
         for name in (try? files.contentsOfDirectory(atPath: folder.path)) ?? []
-        where name != file.lastPathComponent && (name.hasSuffix(".files") || name.hasPrefix(".tmp")) {
+        where name != kept && (name.hasSuffix(".files") || name.hasPrefix(".tmp")) {
             try? files.removeItem(at: folder.appendingPathComponent(name))
         }
     }
+
+    /// Drops the lists of folders that are no longer in the settings.
+    private static func removeLists(in storage: URL, except kept: Set<String>) {
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: storage.path)) ?? []
+        where name.hasPrefix("index-") && !kept.contains(name) {
+            let folder = storage.appendingPathComponent(name)
+            clean(folder, keeping: nil)
+            // Unlike removeItem, leaves a folder that still holds something else.
+            rmdir(folder.path)
+        }
+    }
+
+    private static func folderName(_ root: String) -> String { "index-" + fingerprint(root) }
 
     private static func fingerprint(_ text: String) -> String {
         var hash: UInt64 = 0xcbf29ce484222325

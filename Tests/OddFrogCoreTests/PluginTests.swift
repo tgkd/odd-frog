@@ -911,6 +911,80 @@ struct PluginTests {
         #expect(coordinator.failures.isEmpty)
         #expect(try await pid("two") != first)
     }
+    @Test @MainActor func crashedBundledProviderStartsAgainUntilItKeepsCrashing() async throws {
+        let root = try temp(); defer { try? FileManager.default.removeItem(at: root) }
+        let source = """
+        import json,os,sys
+        def send(v): print(json.dumps(dict(apiVersion=2,**v)),flush=True)
+        for line in sys.stdin:
+          r=json.loads(line); m=r.get('method')
+          if m=='shutdown': break
+          if m=='initialize': send({'id':r['id'],'result':{'apiVersion':2}})
+          elif m=='query':
+            text=r['params']['input']['query']
+            if text.startswith('crash'): os._exit(1)
+            send({'id':r['id'],'result':[{'id':'row','title':text}]})
+        """
+        _ = try fixture(root, source: source)
+        let package = PluginPackage(manifest: try manifest(), directory: root, bundled: true)
+        let coordinator = PluginCoordinator(services: HostServiceRegistry())
+        coordinator.builtins["fixture"] = { DocumentHandler() }
+        var changes = 0
+        coordinator.onChange = { changes += 1 }
+        coordinator.reload(discovery: PluginDiscovery(packages: [package]), settings: [], storage: root)
+        defer { coordinator.stop() }
+        func titles(_ query: String) -> [String] { coordinator.search(query, items: [], weights: [:], maxResults: 8).map(\.item.title) }
+        func crash(_ query: String) async throws {
+            _ = titles(query)
+            let before = changes
+            // The loading and answer timers also redraw, so wait past them for the crash itself.
+            try await waitUntil { changes > before }
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        try await waitUntil { titles("warm") == ["warm"] }
+        for round in 0..<2 {
+            try await crash("crash \(round)")
+            #expect(coordinator.failures.isEmpty)
+        }
+        try await waitUntil { titles("fine") == ["fine"] }
+        for round in 0..<3 { try await crash("crash again \(round)") }
+        #expect(coordinator.failures["fixture"] != nil)
+    }
+    @Test @MainActor func changedSettingsStartABackgroundProviderThatLeft() async throws {
+        let root = try temp(); defer { try? FileManager.default.removeItem(at: root) }
+        let source = """
+        import json,sys,threading
+        def send(v): print(json.dumps(dict(apiVersion=2,**v)),flush=True)
+        for line in sys.stdin:
+          r=json.loads(line); m=r.get('method')
+          if m=='shutdown': break
+          if m=='initialize':
+            with open('log','a') as f: f.write(str(r['params']['context']['settings']['count'])+'\\n')
+            send({'id':r['id'],'result':{'apiVersion':2}})
+            threading.Timer(.1,lambda: send({'method':'idle','params':{}})).start()
+        """
+        _ = try fixture(root, source: source)
+        let package = PluginPackage(manifest: try manifest(extra: """
+        activation = "live"
+        background = true
+        [[settings]]
+        key = "count"
+        title = "Count"
+        type = "number"
+        default = 1
+        """), directory: root, bundled: true)
+        let coordinator = PluginCoordinator(services: HostServiceRegistry())
+        coordinator.reload(discovery: PluginDiscovery(packages: [package]), settings: [], storage: root)
+        defer { coordinator.stop() }
+        func starts() -> [Double] {
+            ((try? String(contentsOf: root.appendingPathComponent("log"), encoding: .utf8)) ?? "").split(separator: "\n").compactMap { Double($0) }
+        }
+        try await waitUntil { starts() == [1] }
+        try await Task.sleep(for: .milliseconds(600))
+        try coordinator.updateSettings([PluginSetting(id: "fixture", enabled: true, source: package.source, values: ["count": .number(2)])])
+        try await waitUntil { starts() == [1, 2] }
+        #expect(coordinator.failures.isEmpty)
+    }
     func settle(_ condition: @Sendable () async -> Bool) async throws {
         let deadline = ContinuousClock.now.advanced(by: .seconds(5))
         while await !condition() {
