@@ -4,7 +4,7 @@ import OddFrogCore
 import SwiftUI
 
 @MainActor
-final class SettingsWindowController: NSWindowController {
+final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     let pluginsPane = PluginsPaneModel()
     var onChange: ((OddFrogCore.Settings) -> Void)?
     var onAppearance: ((OddFrogCore.Settings.Appearance) -> Void)?
@@ -25,33 +25,29 @@ final class SettingsWindowController: NSWindowController {
         set { itemsPane.hotkeyConflicts = newValue }
     }
 
-    private let linkManager = LinkManagerController()
-    private let splitController = NSSplitViewController()
+    private lazy var linkManager = LinkManagerController()
     private let sidebar = SettingsSidebarController()
-    private let paneController = NSTabViewController()
+    private var paneController: NSTabViewController?
     private let general = GeneralPaneModel()
     private let appearancePane = AppearancePaneModel()
     private let itemsPane: ItemsPaneController
 
     private var currentPane = SettingsPane.general
     private var inputSourcesObserver: (any NSObjectProtocol)?
+    private var release: Task<Void, Never>?
+    private var lastFrame: NSRect?
 
     init(icons: IconCache) {
         itemsPane = ItemsPaneController(icons: icons)
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 760, height: 560),
-            styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView],
-            backing: .buffered,
-            defer: false
-        )
-        window.isReleasedWhenClosed = false
-        super.init(window: window)
-        buildContent()
+        super.init(window: nil)
+        wireCallbacks()
     }
 
     required init?(coder: NSCoder) { nil }
 
     func present(settings: OddFrogCore.Settings, items: [LauncherItem], hotkey: Hotkey, focusing id: String? = nil) {
+        release?.cancel()
+        if window == nil { buildWindow() }
         itemsPane.settings = settings
         appearancePane.show(settings.appearance)
         showHotkey(hotkey)
@@ -104,8 +100,29 @@ final class SettingsWindowController: NSWindowController {
         linkManager.present(links: links, for: window)
     }
 
-    private func buildContent() {
-        guard let window else { return }
+    func windowWillClose(_ notification: Notification) {
+        // Ending the edit makes SwiftUI fields commit their text, which takes a moment after focus leaves them.
+        window?.makeFirstResponder(nil)
+        release?.cancel()
+        release = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            self?.releaseWindow()
+        }
+    }
+
+    private func releaseWindow() {
+        guard let window, !window.isVisible, !window.isMiniaturized else { return }
+        lastFrame = window.frame
+        // These two outlive the window, so they must leave its controllers first.
+        itemsPane.removeFromParent()
+        sidebar.removeFromParent()
+        paneController = nil
+        window.contentViewController = nil
+        self.window = nil
+    }
+
+    private func wireCallbacks() {
         sidebar.onSelect = { [weak self] pane in self?.showPane(pane) }
         general.onHotkey = { [weak self] hotkey in self?.onHotkey?(hotkey) }
         general.onNotifications = { [weak self] on in self?.onNotifications?(on) }
@@ -118,7 +135,19 @@ final class SettingsWindowController: NSWindowController {
         }
         itemsPane.onChange = { [weak self] in self?.onChange?($0) }
         appearancePane.onChange = { [weak self] appearance in self?.onAppearance?(appearance) }
+    }
 
+    /// The window lives only while it is open: its SwiftUI panes hold tens of megabytes.
+    private func buildWindow() {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 760, height: 560),
+            styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+        let paneController = NSTabViewController()
         paneController.tabStyle = .unspecified
         let generalHost = NSHostingController(rootView: GeneralPaneView(model: general))
         generalHost.sizingOptions = []
@@ -133,14 +162,16 @@ final class SettingsWindowController: NSWindowController {
 
         let sidebarItem = NSSplitViewItem(sidebarWithViewController: sidebar)
         sidebarItem.canCollapse = false
+        let splitController = NSSplitViewController()
         splitController.addSplitViewItem(sidebarItem)
         splitController.addSplitViewItem(NSSplitViewItem(viewController: paneController))
 
+        self.paneController = paneController
         window.contentViewController = splitController
         window.setContentSize(NSSize(width: 760, height: 560))
         window.minSize = NSSize(width: 760, height: 560)
-        window.center()
-        showPane(.general)
+        if let lastFrame { window.setFrame(lastFrame, display: false) } else { window.center() }
+        self.window = window
     }
 
     private func showPane(_ pane: SettingsPane) {
@@ -148,7 +179,7 @@ final class SettingsWindowController: NSWindowController {
         sidebar.focus()
         currentPane = pane
         sidebar.selected = pane
-        paneController.selectedTabViewItemIndex = pane.rawValue
+        paneController?.selectedTabViewItemIndex = pane.rawValue
         window?.title = pane.title
         guard pane == .items else { return }
         itemsPane.focusFilter()
