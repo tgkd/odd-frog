@@ -44,7 +44,7 @@ dev-plugin:
 	swift build --product OddFrogDevProvider && \
 	target="$(USER_PLUGINS)/$(ID)" && \
 	rm -rf "$$target" && mkdir -p "$$target" && \
-	{ echo 'executable = "provider"'; cat "$$manifest"; } > "$$target/plugin.toml" && \
+	{ echo 'executable = "provider"'; grep -v '^executable = ' "$$manifest"; } > "$$target/plugin.toml" && \
 	if [ -d "$$(dirname "$$manifest")/assets" ]; then cp -R "$$(dirname "$$manifest")/assets" "$$target/assets"; fi && \
 	cp "$$(swift build --show-bin-path)/OddFrogDevProvider" "$$target/provider" && \
 	codesign --force --sign "$(SIGN)" "$$target/provider" && \

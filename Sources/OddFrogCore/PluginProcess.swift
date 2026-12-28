@@ -48,6 +48,16 @@ private final class ProviderChild: @unchecked Sendable {
         }
         return false
     }
+    func waitForExit() async {
+        let source = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: .global())
+        let (exit, continuation) = AsyncStream<Void>.makeStream()
+        source.setEventHandler { continuation.finish() }
+        source.activate()
+        for await _ in exit {}
+        source.cancel()
+        // The event can arrive a moment before the process becomes reapable.
+        while !Task.isCancelled && !exited() { try? await Task.sleep(for: .milliseconds(5)) }
+    }
     func stop() {
         lock.lock()
         if !reaped {
@@ -100,15 +110,10 @@ public actor PluginProcess {
             } catch { await self?.readFailed(error, token: token) }
         }
         monitor = Task { [weak self] in
-            while !Task.isCancelled {
-                if child.exited() {
-                    // Allow already-buffered final responses to be consumed before EOF is diagnosed.
-                    try? await Task.sleep(for: .milliseconds(50))
-                    if !Task.isCancelled { await self?.ended(token: token) }
-                    return
-                }
-                try? await Task.sleep(for: .milliseconds(20))
-            }
+            await child.waitForExit()
+            // Allow already-buffered final responses to be consumed before EOF is diagnosed.
+            try? await Task.sleep(for: .milliseconds(50))
+            if !Task.isCancelled { await self?.ended(token: token) }
         }
     }
     public func request(_ method: String, params: JSONValue = .object([:]), timeout: Duration? = .seconds(2),
@@ -134,7 +139,7 @@ public actor PluginProcess {
         guard token == runToken else { return }
         if let method = message.method {
             guard let id = message.id else {
-                guard ["catalogChanged", "queryInvalidated", "messageDelta"].contains(method) else { fail(RPCError("protocol", "Unknown provider event.")); return }
+                guard ["catalogChanged", "queryInvalidated", "messageDelta", "idle"].contains(method) else { fail(RPCError("protocol", "Unknown provider event.")); return }
                 await event(method, message.params ?? .null); return
             }
             if method == "host.service", let owner = message.params?["requestID"].string, retired.contains(owner) {

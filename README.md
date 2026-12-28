@@ -50,8 +50,8 @@ make dev-plugin-remove ID=notes   # remove it; the bundled copy runs again
 
 The user copy has the bundled ID, so it replaces the bundled one. Enable it once in Settings → Plugins
 (its settings are separate from the bundled copy's). After each `make dev-plugin`, use Reload Plugins.
-The Files plugin finds `libfff_c.dylib` this way only through `ODDFROG_FFF_LIBRARY` or a Homebrew copy,
-because the provider is not inside the app bundle.
+The Files plugin finds `libfff_c.dylib` this way only through `ODDFROG_FFF_LIBRARY` or a Homebrew copy
+(0.12.1 or newer), because the provider is not inside the app bundle.
 
 ### File search (Files plugin)
 
@@ -59,6 +59,12 @@ The bundled `files` plugin (keyword `f`, off by default) searches your folders w
 [fff](https://github.com/dmtrKovalenko/fff.nvim). `make bundle` fetches the pinned `libfff_c.dylib`
 through `scripts/fetch-fff.sh` (checksum verified, stored in `vendor/`) and copies it into
 `Contents/Frameworks`. Choose the indexed folders in Settings → Plugins → Files.
+
+Search runs in its own process, `OddFrogFiles`, which leaves after a minute without searches. The list of
+files stays on disk, so the next search starts it again in under 0.1 s. There is no folder watcher: a search
+that finds an old list answers from it at once, rereads the folder in the background and then updates the
+rows. With the `f` keyword a list is old after 30 seconds. In the root search a big folder may lag
+behind for up to 10 minutes.
 
 On a result ↩ opens it, ⌘↩ reveals it in Finder, ⌥⌘C copies its path, and ⌥⌘T opens its folder in the
 app chosen in Settings → Plugins → Terminal.

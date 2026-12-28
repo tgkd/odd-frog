@@ -24,19 +24,23 @@ public final class FffLibrary: @unchecked Sendable {
     private typealias SearchMixed = @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?, UnsafePointer<CChar>?,
                                                     UInt32, UInt32, UInt32, Int32, UInt32) -> UnsafeMutableRawPointer?
     private typealias IsScanning = @convention(c) (UnsafeMutableRawPointer?) -> Bool
-    private typealias TrackQuery = @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?, UnsafePointer<CChar>?) -> UnsafeMutableRawPointer?
+    private typealias LayerSave = @convention(c) (UnsafeMutableRawPointer?, UInt8, UnsafePointer<CChar>?) -> UnsafeMutableRawPointer?
+    private typealias OpenMapped = @convention(c) (UnsafePointer<CChar>?, UnsafePointer<CChar>?) -> UnsafeMutableRawPointer?
     private typealias FreeResult = @convention(c) (UnsafeMutableRawPointer?) -> Void
     private typealias Success = @convention(c) (UnsafeRawPointer?) -> Bool
     private typealias ErrorText = @convention(c) (UnsafeRawPointer?) -> UnsafePointer<CChar>?
     private typealias PayloadHandle = @convention(c) (UnsafeRawPointer?) -> UnsafeMutableRawPointer?
     private typealias MixedItem = @convention(c) (UnsafeRawPointer?, UInt32) -> UnsafeRawPointer?
-    private typealias IntValue = @convention(c) (UnsafeRawPointer?) -> Int64
+
+    /// Names the library build. A saved index may only be opened by the build that wrote it.
+    public let identity: String
 
     private let create: Create
     private let destroyInstance: Destroy
     private let searchMixed: SearchMixed
     private let isScanningFn: IsScanning
-    private let trackQueryFn: TrackQuery
+    private let layerSave: LayerSave
+    private let openMapped: OpenMapped
     private let freeResult: FreeResult
     private let freeMixed: FreeResult
     private let success: Success
@@ -44,7 +48,6 @@ public final class FffLibrary: @unchecked Sendable {
     private let payloadHandle: PayloadHandle
     private let mixedItem: MixedItem
     private let mixedScore: MixedItem
-    private let intValue: IntValue
 
     /// Byte offsets inside the repr(C) `FffMixedItem` (`item_type`, `relative_path`). Stable fff has no
     /// accessors for them; the offsets come from the pinned header. `FffScore.total` is its first field.
@@ -55,18 +58,25 @@ public final class FffLibrary: @unchecked Sendable {
         var paths: [String] = []
         if let override = ProcessInfo.processInfo.environment["ODDFROG_FFF_LIBRARY"] { paths.append(override) }
         if let frameworks = bundle.privateFrameworksPath { paths.append(frameworks + "/libfff_c.dylib") }
+        // The provider executable sits in the app's Resources/Plugins, where it has no Frameworks of its own.
+        if let contents = bundle.executableURL?.pathComponents.lastIndex(of: "Contents"), let executable = bundle.executableURL {
+            paths.append(NSString.path(withComponents: Array(executable.pathComponents[...contents])) + "/Frameworks/libfff_c.dylib")
+        }
         paths += ["/opt/homebrew/lib/libfff_c.dylib", "/usr/local/lib/libfff_c.dylib"]
         return paths
     }
 
     public static func load(candidates: [String] = candidatePaths()) throws -> FffLibrary {
         for path in candidates where FileManager.default.fileExists(atPath: path) {
-            if let image = dlopen(path, RTLD_NOW | RTLD_LOCAL) { return try FffLibrary(image: image) }
+            if let image = dlopen(path, RTLD_NOW | RTLD_LOCAL) { return try FffLibrary(image: image, path: path) }
         }
         throw LoadError(description: "libfff_c.dylib was not found. Run scripts/fetch-fff.sh and rebuild the app.")
     }
 
-    private init(image: UnsafeMutableRawPointer) throws {
+    private init(image: UnsafeMutableRawPointer, path: String) throws {
+        let attributes = try FileManager.default.attributesOfItem(atPath: (path as NSString).resolvingSymlinksInPath)
+        let modified = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        identity = "\(attributes[.size] as? Int ?? 0)-\(Int(modified))"
         func symbol<T>(_ name: String, as _: T.Type) throws -> T {
             guard let pointer = dlsym(image, name) else { throw LoadError(description: "fff library lacks \(name).") }
             return unsafeBitCast(pointer, to: T.self)
@@ -75,7 +85,8 @@ public final class FffLibrary: @unchecked Sendable {
         destroyInstance = try symbol("fff_destroy", as: Destroy.self)
         searchMixed = try symbol("fff_search_mixed", as: SearchMixed.self)
         isScanningFn = try symbol("fff_is_scanning", as: IsScanning.self)
-        trackQueryFn = try symbol("fff_track_query", as: TrackQuery.self)
+        layerSave = try symbol("fff_layer_save", as: LayerSave.self)
+        openMapped = try symbol("fff_open_mapped_index", as: OpenMapped.self)
         freeResult = try symbol("fff_free_result", as: FreeResult.self)
         freeMixed = try symbol("fff_free_mixed_search_result", as: FreeResult.self)
         success = try symbol("fff_result_get_success", as: Success.self)
@@ -83,13 +94,24 @@ public final class FffLibrary: @unchecked Sendable {
         payloadHandle = try symbol("fff_result_get_handle", as: PayloadHandle.self)
         mixedItem = try symbol("fff_mixed_search_result_get_item", as: MixedItem.self)
         mixedScore = try symbol("fff_mixed_search_result_get_score", as: MixedItem.self)
-        intValue = try symbol("fff_result_get_int_value", as: IntValue.self)
     }
 
-    /// Starts indexing `root` in the background. `database` is a directory for the frecency and query history.
-    public func open(root: String, database: String) throws -> Handle {
-        try FileManager.default.createDirectory(atPath: database, withIntermediateDirectories: true)
-        let result = create(root, database + "/frecency", database + "/history", false, true, false, true, false)
+    /// Walks `root` and writes the list of its files to `output`, replacing the old list in one step.
+    public func scan(root: String, output: String) throws {
+        let result = create(root, nil, nil, false, false, false, false, false)
+        defer { freeResult(result) }
+        guard success(result) else { throw LoadError(description: message(result)) }
+        guard let handle = payloadHandle(result) else { throw LoadError(description: "fff returned no index handle.") }
+        defer { destroyInstance(handle) }
+        while isScanningFn(handle) { usleep(10_000) }
+        let saved = layerSave(handle, 0, output)
+        defer { freeResult(saved) }
+        guard success(saved) else { throw LoadError(description: message(saved)) }
+    }
+
+    /// Opens a list written by `scan` without reading the folder again.
+    public func open(root: String, index: String) throws -> Handle {
+        let result = openMapped(root, index)
         defer { freeResult(result) }
         guard success(result) else { throw LoadError(description: message(result)) }
         guard let handle = payloadHandle(result) else { throw LoadError(description: "fff returned no index handle.") }
@@ -97,15 +119,6 @@ public final class FffLibrary: @unchecked Sendable {
     }
 
     public func close(_ handle: Handle) { destroyInstance(handle) }
-
-    public func isScanning(_ handle: Handle) -> Bool { isScanningFn(handle) }
-
-    /// Records that the file at the absolute `path` was opened for `query`, which raises its frecency.
-    public func track(_ handle: Handle, query: String, path: String) throws {
-        let result = trackQueryFn(handle, query, path)
-        defer { freeResult(result) }
-        guard success(result), intValue(result) == 1 else { throw LoadError(description: message(result)) }
-    }
 
     public func search(_ handle: Handle, query: String, limit: Int) throws -> [Hit] {
         let result = searchMixed(handle, query, nil, 0, 0, UInt32(clamping: limit), 0, 0)

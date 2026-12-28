@@ -102,6 +102,28 @@ import FilesPluginCore
             coordinator.stop()
         }
     }
+    @Test(.enabled(if: FileManager.default.fileExists(atPath: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("vendor/fff/libfff_c.dylib").path)))
+    func filesRunInTheirOwnProcessInsideAnAppBundle() async throws {
+        let root = try PluginTests().temp(); defer { try? FileManager.default.removeItem(at: root) }
+        let contents = root.appendingPathComponent("Test.app/Contents"), plugins = contents.appendingPathComponent("Resources/Plugins")
+        try FileManager.default.createDirectory(at: contents.appendingPathComponent("Frameworks"), withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: repository.appendingPathComponent("vendor/fff/libfff_c.dylib"), to: contents.appendingPathComponent("Frameworks/libfff_c.dylib"))
+        let package = try #require(try installBundled(to: plugins).first { $0.manifest.id == "files" })
+        try FileManager.default.copyItem(at: products.appendingPathComponent("OddFrogFiles"), to: package.executable)
+        let documents = root.appendingPathComponent("documents")
+        try FileManager.default.createDirectory(at: documents, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: documents.appendingPathComponent("yearly-summary.txt"))
+
+        let coordinator = PluginCoordinator(services: HostServiceRegistry())
+        coordinator.builtins["files"] = { FilesHandler(loader: { throw RPCError("test", "Files ran inside the app.") }) }
+        let setting = PluginSetting(id: "files", enabled: true, source: package.source, values: ["folders": .array([.string(documents.path)])])
+        coordinator.reload(discovery: PluginDiscovery(packages: [package]), settings: [setting], storage: root)
+        defer { coordinator.stop() }
+        try await wait {
+            coordinator.search("f yearly", items: [], weights: [:], maxResults: 8).first?.item.title == "yearly-summary.txt" || !coordinator.failures.isEmpty
+        }
+        #expect(coordinator.failures.isEmpty, "\(coordinator.failures)")
+    }
     @Test func independentPythonSettingsCallbackAndCalculatorReplacementLeaveHostUnchanged() async throws {
         let root = try PluginTests().temp(); defer { try? FileManager.default.removeItem(at: root) }
         let host = products.appendingPathComponent("OddFrog")

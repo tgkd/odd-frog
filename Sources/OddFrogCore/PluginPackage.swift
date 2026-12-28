@@ -155,6 +155,8 @@ public struct PluginManifest: Decodable, Sendable, Equatable {
         }
         return nil
     }
+    /// Leaves out stored keys the manifest does not know: a plugin may drop a setting in an update, and the
+    /// value left in the file must not break it.
     public func validatedSettings(_ values: [String: JSONValue]) throws -> [String: JSONValue] {
         var result: [String: JSONValue] = [:]
         for definition in settings {
@@ -162,7 +164,6 @@ public struct PluginManifest: Decodable, Sendable, Equatable {
             try definition.validate(value)
             result[definition.key] = definition.type == .secret ? definition.defaultValue : value
         }
-        guard values.keys.allSatisfy({ result[$0] != nil }) else { throw PluginError.message("Unknown plugin setting. Reload the package or remove the obsolete key.") }
         return result
     }
 }

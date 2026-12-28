@@ -18,6 +18,12 @@ import OddFrogPluginAPI
     private var queryGeneration = UUID()
     private var processes: [String: any ProviderTransport] = [:]
     private var initialization: [String: Task<Void, any Error>] = [:]
+    private var requests: [String: Int] = [:]
+    /// Names the running provider of a package, so a late report about a replaced one is ignored.
+    private var runs: [String: UUID] = [:]
+    private var crashes: [String: Int] = [:]
+    private static let maxCrashes = 3
+    private static let restartedCode = "restarted"
     private var catalogDirty = Set<String>()
     private var settingsTasks: [String: Task<Void, Never>] = [:]
     private var catalogTasks: [String: Task<Void, Never>] = [:]
@@ -130,7 +136,7 @@ import OddFrogPluginAPI
         catalogDirty = []
         for task in catalogTasks.values { task.cancel() }; catalogTasks = [:]
         for task in actionTasks.values { task.cancel() }; actionTasks = [:]
-        for process in processes.values { Task { await process.stop() } }; processes = [:]
+        for process in processes.values { Task { await process.stop() } }; processes = [:]; runs = [:]; crashes = [:]
         catalogs = [:]; contexts = [:]; secretReads = [:]
     }
     public func invalidate() {
@@ -143,24 +149,29 @@ import OddFrogPluginAPI
     private func process(_ package: PluginPackage) -> any ProviderTransport {
         let id = package.manifest.id
         if let process = processes[id] { return process }
-        let token = generation
+        let token = generation, run = UUID()
         let event: PluginProcess.Event = { [weak self] method, params in
-            await self?.event(method, params: params, package: package, generation: token)
+            await self?.event(method, params: params, package: package, generation: token, run: run)
         }
         let transport: any ProviderTransport
-        if package.bundled, let factory = builtins[id] {
+        if package.bundled, !runsSeparately(package), let factory = builtins[id] {
             transport = LocalProvider(handler: factory(), event: event)
         } else {
             transport = PluginProcess(executable: package.executable, persistent: package.manifest.mode == .persistent, event: event)
         }
-        processes[id] = transport
+        processes[id] = transport; runs[id] = run
         return transport
     }
-    private func event(_ method: String, params: JSONValue, package: PluginPackage, generation token: UUID) {
-        guard token == generation, package.isEnabled(settings: settings) else { return }
+    /// A bundled package that ships its own executable runs in it, so its memory can be given back.
+    private func runsSeparately(_ package: PluginPackage) -> Bool {
+        package.bundled && package.manifest.executable != nil && FileManager.default.isExecutableFile(atPath: package.executable.path)
+    }
+    private func event(_ method: String, params: JSONValue, package: PluginPackage, generation token: UUID, run: UUID) {
+        guard token == generation, runs[package.manifest.id] == run, package.isEnabled(settings: settings) else { return }
         switch method {
         case "catalogChanged": if package.manifest.catalog { refreshCatalog(package) }
         case "queryInvalidated": invalidate()
+        case "idle": retire(package)
         case "messageDelta":
             do {
                 let delta = try params.decode(PluginMessageDelta.self)
@@ -168,9 +179,34 @@ import OddFrogPluginAPI
             } catch {
                 fail(package, error: RPCError("protocol", "Invalid messageDelta event."))
             }
-        case "failure": fail(package, error: RPCError("protocol", params.string ?? "Provider failed."))
+        case "failure":
+            guard !restart(package, after: run) else { return }
+            fail(package, error: RPCError("protocol", params.string ?? "Provider failed."))
         default: break
         }
+    }
+    /// Stops a provider that has nothing to do. The next request starts and initializes a new one.
+    private func retire(_ package: PluginPackage) {
+        let id = package.manifest.id
+        guard requests[id, default: 0] == 0 else { return }
+        discard(id)
+    }
+    /// Lets the next request start a new process after a crash or a timeout of a bundled provider: nobody
+    /// should have to reload plugins because of one slow disk. Returns false when it keeps failing.
+    private func restart(_ package: PluginPackage, after run: UUID?) -> Bool {
+        let id = package.manifest.id
+        guard runsSeparately(package), failures[id] == nil else { return false }
+        // Every request in flight reports the same crash, and so does the event.
+        guard runs[id] == run else { return true }
+        crashes[id, default: 0] += 1
+        guard crashes[id, default: 0] < Self.maxCrashes else { return false }
+        discard(id)
+        return true
+    }
+    private func discard(_ id: String) {
+        guard let process = processes.removeValue(forKey: id) else { return }
+        runs[id] = nil; initialization[id] = nil
+        Task { await process.stop() }
     }
     private func initialize(_ package: PluginPackage) -> Task<Void, any Error> {
         let id = package.manifest.id
@@ -214,7 +250,16 @@ import OddFrogPluginAPI
         }
     }
     private func perform(_ method: String, package: PluginPackage, params: JSONValue, timeout: Duration?, activated: Bool = false) async throws -> JSONValue {
-        let token = generation
+        let token = generation, id = package.manifest.id
+        requests[id, default: 0] += 1
+        defer { requests[id, default: 1] -= 1 }
+        // The provider may have been retired after the caller saw it initialized.
+        if method != "initialize" {
+            repeat {
+                try await initialize(package).value
+                guard isCurrent(package, token: token) else { throw CancellationError() }
+            } while processes[id] == nil
+        }
         let secretValues = await resolveSecrets(package)
         guard token == generation else { throw CancellationError() }
         var requestContext = contexts[package.manifest.id] ?? PluginContext()
@@ -223,11 +268,17 @@ import OddFrogPluginAPI
         fields["apiVersion"] = .number(2)
         let registry = services
         let context = HostServiceRegistry.Context(pluginID: package.manifest.id, generation: token, activated: activated)
-        let result = try await process(package).request(method, params: .object(fields), timeout: timeout) { [weak self] capability, params in
-            guard await self?.isCurrent(package, token: token) == true else { throw CancellationError() }
-            return try await registry.invoke(capability, params: params, context: context, declared: package.manifest.capabilities)
+        let transport = process(package), run = runs[id], result: JSONValue
+        do {
+            result = try await transport.request(method, params: .object(fields), timeout: timeout) { [weak self] capability, params in
+                guard await self?.isCurrent(package, token: token) == true else { throw CancellationError() }
+                return try await registry.invoke(capability, params: params, context: context, declared: package.manifest.capabilities)
+            }
+        } catch let error as RPCError where error.code == "protocol" && token == generation && restart(package, after: run) {
+            throw RPCError(Self.restartedCode, "\(package.manifest.name) stopped responding and will start again. Try again.")
         }
         guard isCurrent(package, token: token) else { throw CancellationError() }
+        if method != "initialize" { crashes[id] = nil }
         return result
     }
     private func visibleSecrets(_ package: PluginPackage) -> [PluginSettingDefinition] {
@@ -369,9 +420,10 @@ import OddFrogPluginAPI
         completed.insert(id); onChange?()
     }
     private func fail(_ package: PluginPackage, error: any Error) {
+        guard (error as? RPCError)?.code != Self.restartedCode else { return }
         let id = package.manifest.id
         failures[id] = String(describing: error); catalogs[id] = nil; live[id] = nil
-        if let process = processes.removeValue(forKey: id) { Task { await process.stop() } }
+        if let process = processes.removeValue(forKey: id) { runs[id] = nil; Task { await process.stop() } }
         onChange?()
     }
     private func wrap(_ items: [PluginItem], package: PluginPackage, catalog: Bool) -> [PluginResult] {
@@ -444,8 +496,10 @@ import OddFrogPluginAPI
             let values = package.setting(in: updated)?.values ?? [:]
             guard values != (package.setting(in: previous)?.values ?? [:]) else { continue }
             contexts[id]?.settings = try package.manifest.validatedSettings(values)
-            guard package.manifest.mode != .declarative, initialization[id] != nil else { continue }
-            sendSettings(package)
+            guard package.manifest.mode != .declarative else { continue }
+            if initialization[id] != nil { sendSettings(package) }
+            // A provider that left when idle starts again, so its background work does not wait for a query.
+            else if package.manifest.background { let _ = initialize(package) }
         }
         onChange?()
     }
@@ -470,7 +524,12 @@ import OddFrogPluginAPI
             }
         }
     }
+    /// Checks only what the update changes, so one plugin with a bad stored value neither blocks the settings
+    /// of the others nor its own switch-off.
     public func validateSettings(_ updated: [PluginSetting]) throws {
+        let packages = packages.filter {
+            $0.isEnabled(settings: updated) && $0.setting(in: updated) != $0.setting(in: settings)
+        }
         for package in packages { _ = try package.manifest.validatedSettings(package.setting(in: updated)?.values ?? [:]) }
         for package in packages {
             _ = try package.trigger(in: updated)

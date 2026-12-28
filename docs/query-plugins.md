@@ -30,8 +30,10 @@ Required metadata: `id` (lowercase letters, digits, dots, hyphens; 1–64 charac
 `version`, and `api_version`. Mode is `declarative`, `one-shot`, or `persistent`. Executable paths
 are relative to the package, cannot contain `..`, and must be executable. A declarative package
 has only `[[commands]]` and settings, with no provider. `catalog = true` and `background = true`
-start providers when enabled; query-only providers start on demand. `enabled_by_default` defaults
-to true for bundled packages; user packages always require explicit enablement.
+start providers when enabled; query-only providers start on demand. A bundled package without an
+`executable` runs inside the app; one that ships an executable runs in its own process.
+`enabled_by_default` defaults to true for bundled packages; user packages always require explicit
+enablement.
 
 Query providers declare `activation = "exclusive" | "live" | "fallback"`. Exclusive activation
 requires exactly one `keyword` or `prefix`. Keywords match case-insensitively at word boundaries;
@@ -77,6 +79,7 @@ Settings definitions have `key`, `title`, `type`, and `default`. Types are `bool
 `number` (optional `minimum`/`maximum`), `choice` (required `choices`), `folders` (array of
 nonempty paths), and `secret`. The host validates defaults and edits. Invalid external edits retain
 the last valid settings. Providers receive all validated defaults and overrides in their context.
+A stored key that the manifest does not define is ignored, so an update may drop a setting.
 
 A `secret` is a string, such as an API key, that the host keeps in the macOS Keychain. Its
 `default` must be `""`. The value is never written to `settings.toml`; a plain-text value found
@@ -106,6 +109,8 @@ Requests and responses have a nonempty string `id`; events do not. Responses ech
 Errors are `{ "code": "query", "message": "Try another query" }`. An explicit JSON `null` is a valid
 result. Unknown response IDs, malformed envelopes, crashes, oversized messages, and deadlines stop
 the provider until Reload Plugins. Ordinary query and action errors remain recoverable.
+A bundled package that runs in its own process gets more chances: the host starts it again for the next
+request and stops it for good only after three such failures in a row.
 
 Host operations use `params = {apiVersion: 2, context: {...}, input: ...}`:
 
@@ -132,6 +137,12 @@ ignores deltas addressed to any other view. The `view` returned by the callback 
 Provider process generations reject events from a previous package instance. Disable/reload stops
 the process group, cancels active service work, and clears its catalogs and live results.
 Closing the panel cancels queries but keeps catalog/background providers alive.
+
+A persistent provider that holds a lot of memory can emit `idle` with `{}` when it has nothing to do.
+If no request is in flight, the host stops its process group and starts a new process, with a new
+`initialize`, for the next request. If a request is in flight, the host ignores the event, so emit it
+again after the next quiet period. Keep anything worth saving on disk before emitting it. Exiting on
+your own is still a crash.
 
 Search shows cached catalog matches immediately, debounces queries by 75 ms, cancels superseded
 work, and discards old query responses. Exclusive providers suppress all other results. Otherwise

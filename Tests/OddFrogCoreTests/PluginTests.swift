@@ -875,6 +875,149 @@ struct PluginTests {
         }
         await process.stop()
     }
+    @Test @MainActor func idleProviderIsStoppedAndStartsAgainOnTheNextQuery() async throws {
+        let root = try temp(); defer { try? FileManager.default.removeItem(at: root) }
+        // Each process answers with its own ID and reports idle once the query is done.
+        let source = """
+        import json,os,sys,threading
+        def send(v): print(json.dumps(dict(apiVersion=2,**v)),flush=True)
+        ready=False
+        for line in sys.stdin:
+          r=json.loads(line); m=r.get('method')
+          if m=='shutdown': break
+          if m=='initialize': ready=True; send({'id':r['id'],'result':{'apiVersion':2}})
+          elif m=='query':
+            send({'id':r['id'],'result':[{'id':'pid','title':str(os.getpid()) if ready else 'not initialized'}]})
+            threading.Timer(.2,lambda: send({'method':'idle','params':{}})).start()
+        """
+        _ = try fixture(root, source: source)
+        let package = PluginPackage(manifest: try manifest(), directory: root, bundled: true)
+        let coordinator = PluginCoordinator(services: HostServiceRegistry())
+        // The package ships an executable, so the built-in of the same ID must stay unused.
+        coordinator.builtins["fixture"] = { DocumentHandler() }
+        coordinator.reload(discovery: PluginDiscovery(packages: [package]), settings: [], storage: root)
+        defer { coordinator.stop() }
+        func pid(_ query: String) async throws -> pid_t {
+            var title: String?
+            try await waitUntil {
+                title = coordinator.search(query, items: [], weights: [:], maxResults: 8).first?.item.title
+                return title != nil || !coordinator.failures.isEmpty
+            }
+            #expect(coordinator.failures.isEmpty)
+            return try #require(title.flatMap(pid_t.init))
+        }
+        let first = try await pid("one")
+        try await waitUntil { kill(first, 0) != 0 }
+        #expect(coordinator.failures.isEmpty)
+        #expect(try await pid("two") != first)
+    }
+    @Test @MainActor func leftoverOrBadStoredValueDoesNotBlockOtherSettings() throws {
+        let root = try temp(); defer { try? FileManager.default.removeItem(at: root) }
+        func package(_ id: String) throws -> PluginPackage {
+            PluginPackage(manifest: try PluginManifest.parse("""
+            id = "\(id)"
+            name = "\(id)"
+            version = "1"
+            api_version = 2
+            mode = "declarative"
+            [[settings]]
+            key = "count"
+            title = "Count"
+            type = "number"
+            default = 2
+            maximum = 5
+            """), directory: root.appendingPathComponent(id), bundled: true)
+        }
+        let old = try package("old"), bad = try package("bad"), other = try package("other")
+        func setting(_ package: PluginPackage, enabled: Bool = true, _ values: [String: JSONValue]) -> PluginSetting {
+            PluginSetting(id: package.manifest.id, enabled: enabled, source: package.source, values: values)
+        }
+        let stored = [setting(old, ["count": .number(3), "dropped": .string("")]), setting(bad, ["count": .number(9)])]
+        let coordinator = PluginCoordinator(services: HostServiceRegistry())
+        coordinator.reload(discovery: PluginDiscovery(packages: [old, bad, other]), settings: stored, storage: root)
+        defer { coordinator.stop() }
+        #expect(coordinator.failures["old"] == nil)
+        #expect(coordinator.failures["bad"] != nil)
+        #expect(try old.manifest.validatedSettings(["dropped": .string("")]) == ["count": .number(2)])
+
+        try coordinator.updateSettings(stored + [setting(other, ["count": .number(4)])])
+        try coordinator.validateSettings([stored[0], setting(bad, enabled: false, ["count": .number(9)])])
+        #expect(throws: (any Error).self) { try coordinator.validateSettings(stored + [setting(other, ["count": .number(6)])]) }
+    }
+    @Test @MainActor func crashedBundledProviderStartsAgainUntilItKeepsCrashing() async throws {
+        let root = try temp(); defer { try? FileManager.default.removeItem(at: root) }
+        let source = """
+        import json,os,sys
+        def send(v): print(json.dumps(dict(apiVersion=2,**v)),flush=True)
+        for line in sys.stdin:
+          r=json.loads(line); m=r.get('method')
+          if m=='shutdown': break
+          if m=='initialize': send({'id':r['id'],'result':{'apiVersion':2}})
+          elif m=='query':
+            text=r['params']['input']['query']
+            if text.startswith('crash'): os._exit(1)
+            send({'id':r['id'],'result':[{'id':'row','title':text}]})
+        """
+        _ = try fixture(root, source: source)
+        let package = PluginPackage(manifest: try manifest(), directory: root, bundled: true)
+        let coordinator = PluginCoordinator(services: HostServiceRegistry())
+        coordinator.builtins["fixture"] = { DocumentHandler() }
+        var changes = 0
+        coordinator.onChange = { changes += 1 }
+        coordinator.reload(discovery: PluginDiscovery(packages: [package]), settings: [], storage: root)
+        defer { coordinator.stop() }
+        func titles(_ query: String) -> [String] { coordinator.search(query, items: [], weights: [:], maxResults: 8).map(\.item.title) }
+        func crash(_ query: String) async throws {
+            _ = titles(query)
+            let before = changes
+            // The loading and answer timers also redraw, so wait past them for the crash itself.
+            try await waitUntil { changes > before }
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        try await waitUntil { titles("warm") == ["warm"] }
+        for round in 0..<2 {
+            try await crash("crash \(round)")
+            #expect(coordinator.failures.isEmpty)
+        }
+        try await waitUntil { titles("fine") == ["fine"] }
+        for round in 0..<3 { try await crash("crash again \(round)") }
+        #expect(coordinator.failures["fixture"] != nil)
+    }
+    @Test @MainActor func changedSettingsStartABackgroundProviderThatLeft() async throws {
+        let root = try temp(); defer { try? FileManager.default.removeItem(at: root) }
+        let source = """
+        import json,sys,threading
+        def send(v): print(json.dumps(dict(apiVersion=2,**v)),flush=True)
+        for line in sys.stdin:
+          r=json.loads(line); m=r.get('method')
+          if m=='shutdown': break
+          if m=='initialize':
+            with open('log','a') as f: f.write(str(r['params']['context']['settings']['count'])+'\\n')
+            send({'id':r['id'],'result':{'apiVersion':2}})
+            threading.Timer(.1,lambda: send({'method':'idle','params':{}})).start()
+        """
+        _ = try fixture(root, source: source)
+        let package = PluginPackage(manifest: try manifest(extra: """
+        activation = "live"
+        background = true
+        [[settings]]
+        key = "count"
+        title = "Count"
+        type = "number"
+        default = 1
+        """), directory: root, bundled: true)
+        let coordinator = PluginCoordinator(services: HostServiceRegistry())
+        coordinator.reload(discovery: PluginDiscovery(packages: [package]), settings: [], storage: root)
+        defer { coordinator.stop() }
+        func starts() -> [Double] {
+            ((try? String(contentsOf: root.appendingPathComponent("log"), encoding: .utf8)) ?? "").split(separator: "\n").compactMap { Double($0) }
+        }
+        try await waitUntil { starts() == [1] }
+        try await Task.sleep(for: .milliseconds(600))
+        try coordinator.updateSettings([PluginSetting(id: "fixture", enabled: true, source: package.source, values: ["count": .number(2)])])
+        try await waitUntil { starts() == [1, 2] }
+        #expect(coordinator.failures.isEmpty)
+    }
     func settle(_ condition: @Sendable () async -> Bool) async throws {
         let deadline = ContinuousClock.now.advanced(by: .seconds(5))
         while await !condition() {
