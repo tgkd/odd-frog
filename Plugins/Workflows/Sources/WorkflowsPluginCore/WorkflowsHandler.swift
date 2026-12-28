@@ -126,7 +126,7 @@ public actor WorkflowsHandler: ProviderHandler {
         } catch {
             throw RPCError("workflow", "Cannot read \(known.file.lastPathComponent): \(error.localizedDescription)")
         }
-        let workflow = try WorkflowParser.parse(text, file: known.file)
+        let workflow = try library.parse(text, file: known.file)
         guard workflow.id == id else {
             throw RPCError("workflow", "\(known.file.lastPathComponent) no longer defines the workflow \(id).")
         }
@@ -138,7 +138,7 @@ public actor WorkflowsHandler: ProviderHandler {
             .map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath, isDirectory: true) }
         guard force || wanted != folders else { return }
         folders = wanted
-        library = WorkflowLibrary.scan(folders: wanted)
+        library = WorkflowLibrary.scan(folders: wanted, previous: library)
         guard !closed else { return }
         watcher.watch(wanted) { [weak self] in
             Task { await self?.send("catalogChanged") }

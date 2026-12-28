@@ -57,6 +57,27 @@ struct WorkflowLibraryTests {
         #expect(library.workflows.map(\.id) == ["a"])
     }
 
+    @Test func rescanKeepsUnchangedFilesAndSeesEveryChange() throws {
+        let folder = try folder("rescan")
+        try write("a.toml", in: folder, id: "a")
+        let edited = try write("b.toml", in: folder, id: "b")
+        let broken = folder.appendingPathComponent("c.toml")
+        try "id = \"c\"\nunknown = 1".write(to: broken, atomically: true, encoding: .utf8)
+        let first = WorkflowLibrary.scan(folders: [folder])
+        #expect(first.workflows.map(\.id) == ["a", "b"])
+        #expect(first.errors.map(\.file.lastPathComponent) == ["c.toml"])
+        #expect(WorkflowLibrary.scan(folders: [folder], previous: first) == first)
+
+        try write("b.toml", in: folder, id: "renamed")
+        try write("c.toml", in: folder, id: "c")
+        let second = WorkflowLibrary.scan(folders: [folder], previous: first)
+        #expect(second.workflows.map(\.id) == ["a", "renamed", "c"])
+        #expect(second.errors.isEmpty)
+
+        try FileManager.default.removeItem(at: edited)
+        #expect(WorkflowLibrary.scan(folders: [folder], previous: second).workflows.map(\.id) == ["a", "c"])
+    }
+
     @Test func aFileIsNotAFolder() throws {
         let file = try write("a.toml", in: root, id: "a")
         #expect(WorkflowLibrary.scan(folders: [file]).errors == [WorkflowFileError(file: file, message: "Folder not found.")])

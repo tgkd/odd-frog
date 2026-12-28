@@ -4,11 +4,21 @@ import OddFrogPluginAPI
 public struct WorkflowLibrary: Sendable, Equatable {
     public var workflows: [Workflow]
     public var errors: [WorkflowFileError]
+    private var parsed: [URL: ParsedFile] = [:]
+
+    private struct ParsedFile: Sendable, Equatable {
+        var text: String
+        var workflow: Workflow?
+        var error: RPCError?
+    }
+
     public init(workflows: [Workflow] = [], errors: [WorkflowFileError] = []) {
         self.workflows = workflows; self.errors = errors
     }
 
-    public static func scan(folders: [URL]) -> WorkflowLibrary {
+    /// Files whose text has not changed keep their result from `previous`. TOMLKit never frees what it
+    /// parses, so parsing them again on every rescan would leak.
+    public static func scan(folders: [URL], previous: WorkflowLibrary = WorkflowLibrary()) -> WorkflowLibrary {
         var library = WorkflowLibrary()
         var seenFiles: Set<String> = []
         for folder in folders {
@@ -21,16 +31,29 @@ public struct WorkflowLibrary: Sendable, Equatable {
             }
             for file in files {
                 guard seenFiles.insert(file.resolvingSymlinksInPath().path).inserted else { continue }
-                library.add(file)
+                library.add(file, previous: previous)
             }
         }
         return library
     }
 
-    private mutating func add(_ file: URL) {
+    func parse(_ text: String, file: URL) throws -> Workflow {
+        guard let known = parsed[file], known.text == text else { return try WorkflowParser.parse(text, file: file) }
+        if let error = known.error { throw error }
+        return try known.workflow ?? WorkflowParser.parse(text, file: file)
+    }
+
+    private mutating func add(_ file: URL, previous: WorkflowLibrary) {
         let workflow: Workflow
         do {
-            workflow = try WorkflowParser.parse(String(contentsOf: file, encoding: .utf8), file: file)
+            let text = try String(contentsOf: file, encoding: .utf8)
+            do {
+                workflow = try previous.parse(text, file: file)
+                parsed[file] = ParsedFile(text: text, workflow: workflow)
+            } catch let error as RPCError {
+                parsed[file] = ParsedFile(text: text, error: error)
+                throw error
+            }
         } catch {
             errors.append(WorkflowFileError(file: file, message: Self.message(for: error)))
             return
