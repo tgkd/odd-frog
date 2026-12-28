@@ -6,17 +6,23 @@ import ServiceManagement
 final class StatusMenu: NSObject, NSMenuDelegate {
     private let item: NSStatusItem
     private let menu = NSMenu()
+    /// Keeps the icon from being pushed off a crowded menu bar.
+    private static let noteWidth = 120.0
 
     var hotkey = Hotkey.default
     var lastFailure: String?
-    var note: String? {
+    var notes: [StatusNote] = [] {
         didSet {
-            item.length = note == nil ? NSStatusItem.squareLength : NSStatusItem.variableLength
-            item.button?.imagePosition = note == nil ? .imageOnly : .imageLeading
-            item.button?.title = note ?? ""
+            item.length = notes.isEmpty ? NSStatusItem.squareLength : NSStatusItem.variableLength
+            item.button?.imagePosition = notes.isEmpty ? .imageOnly : .imageLeading
+            let font = item.button?.font ?? NSFont.menuBarFont(ofSize: 0)
+            item.button?.title = StatusBoard(notes: notes).title(width: Self.noteWidth) {
+                ($0 as NSString).size(withAttributes: [.font: font]).width
+            }
         }
     }
-    var onClearNote: (() -> Void)?
+    var onClearNote: ((String) -> Void)?
+    var onClearNotes: (() -> Void)?
     var onCancelAction: (() -> Void)?
     var onRetryMigration: (() -> Void)?
     var onShow: (() -> Void)?
@@ -40,10 +46,16 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         menu.removeAllItems()
         if onRetryMigration != nil { menu.addItem(action("Retry Migration", #selector(retryMigration))) }
         if onCancelAction != nil { menu.addItem(action("Cancel Plugin Action", #selector(cancelAction))) }
-        if let note {
-            let clear = action("Clear Status", #selector(clearNote))
-            clear.subtitle = note
-            menu.addItem(clear)
+        if !notes.isEmpty {
+            menu.addItem(.sectionHeader(title: "Script Status (click to clear)"))
+            for note in notes.reversed() {
+                let row = action(note.detail ?? note.text, #selector(clearNote))
+                row.subtitle = note.id
+                row.representedObject = note.id
+                menu.addItem(row)
+            }
+            if notes.count > 1 { menu.addItem(action("Clear All Statuses", #selector(clearNotes))) }
+            menu.addItem(.separator())
         }
         let showItem = action("Show", #selector(show))
         showItem.keyEquivalent = hotkey.keyEquivalent
@@ -101,7 +113,10 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     }
 
     @objc private func cancelAction() { onCancelAction?(); onCancelAction = nil }
-    @objc private func clearNote() { onClearNote?() }
+    @objc private func clearNote(_ sender: NSMenuItem) {
+        if let id = sender.representedObject as? String { onClearNote?(id) }
+    }
+    @objc private func clearNotes() { onClearNotes?() }
     @objc private func retryMigration() { onRetryMigration?() }
     @objc private func show() { onShow?() }
     @objc private func openSettings() { onSettings?() }

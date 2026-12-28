@@ -148,14 +148,23 @@ open -g "odd-frog://notify?title=Download%20complete&body=clip.mp4"
 A script can show a short text next to the menu bar icon with the `odd-frog://status` URL:
 
 ```
-open -g "odd-frog://status?text=Awake%20until%2016:39&until=1798457993"
-open -g "odd-frog://status"
+open -g "odd-frog://status?id=build&text=Tests%203/5&detail=Tests:%203%20of%205%20modules&pid=$$"
+open -g "odd-frog://status?id=build"
 ```
 
-`text` is percent-encoded and holds up to 40 characters. `until` is optional, in Unix seconds and at most a year ahead: the
-text disappears at that time and comes back if Odd Frog restarts earlier. A text without `until` stays until
-Odd Frog quits. There is one text at a time, a new one replaces it. The URL without `text` clears it, and so does
-Clear Status in the menu.
+| Field    | Meaning |
+|----------|---------|
+| `id`     | Required: lowercase letters, digits, dots and hyphens. A new text with the same `id` replaces the old one |
+| `text`   | Shown in the menu bar, cut to about 15 characters. Without it the URL clears the text with this `id` |
+| `detail` | Optional full text for the menu |
+| `until`  | Optional end time in Unix seconds, at most a year ahead |
+| `pid`    | Optional process; the text disappears soon after the process exits |
+
+Values are percent-encoded. A text with neither `until` nor `pid` disappears an hour after its last update. The
+others come back if Odd Frog restarts before they end.
+
+The menu bar shows the text whose `id` appeared last, and `+2` after it means two more. The menu lists them
+all; click one to clear it. Odd Frog keeps up to 10 texts and drops the oldest.
 
 ### Signing and permissions
 

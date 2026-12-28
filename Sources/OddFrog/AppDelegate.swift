@@ -32,8 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var frecency = FrecencyStore(url: FrecencyStore.defaultURL)
     private let queryHistory = QueryHistoryStore()
     private let status = StatusMenu()
-    private let noteStore = StatusNoteStore()
-    private var noteExpiry: DispatchWorkItem?
+    private let statusNotes = StatusNotes()
     private lazy var controller = LauncherViewController(icons: icons)
     lazy var panel = LauncherPanel(contentViewController: controller)
     private lazy var executor = ActionExecutor(config: config, frecency: frecency, notifier: notifier)
@@ -82,7 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wirePanel()
         wirePlugins()
         wireStatusMenu()
-        if status.note == nil, let note = noteStore.load() { showNote(note) }
+        statusNotes.restore()
         wireHotkey()
         wireSignals()
         configWatcher.start(lastContents: try? Data(contentsOf: ConfigLoader.defaultPath)) { data in
@@ -632,28 +631,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let request = NotifyURL(url) {
                 notifier.post(title: request.title ?? "Odd Frog", body: request.body)
             } else if let request = StatusURL(url) {
-                switch request {
-                case .show(let note): showNote(note)
-                case .clear: showNote(nil)
-                }
+                statusNotes.handle(request)
             } else {
                 Log.write("ignored URL: \(url.absoluteString.prefix(200))")
             }
         }
-    }
-
-    private func showNote(_ note: StatusNote?) {
-        noteExpiry?.cancel()
-        noteExpiry = nil
-        status.note = note?.text
-        noteStore.save(note)
-        guard let until = note?.until else { return }
-        let expiry = DispatchWorkItem { [weak self] in
-            MainActor.assumeIsolated { self?.showNote(nil) }
-        }
-        noteExpiry = expiry
-        // Wall time keeps counting while the Mac sleeps.
-        DispatchQueue.main.asyncAfter(wallDeadline: .now() + until.timeIntervalSinceNow, execute: expiry)
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -678,7 +660,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func wireStatusMenu() {
         status.hotkey = config.general.hotkey
         status.onShow = { [weak self] in self?.togglePanel() }
-        status.onClearNote = { [weak self] in self?.showNote(nil) }
+        statusNotes.onChange = { [weak self] in self?.status.notes = $0 }
+        status.onClearNote = { [weak self] in self?.statusNotes.remove(id: $0) }
+        status.onClearNotes = { [weak self] in self?.statusNotes.removeAll() }
         status.onSettings = { [weak self] in self?.showSettings() }
         status.onReloadConfig = { [weak self] in
             guard let self, let data = try? Data(contentsOf: ConfigLoader.defaultPath) else { return }
