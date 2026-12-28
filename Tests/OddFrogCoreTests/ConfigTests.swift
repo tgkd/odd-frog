@@ -80,6 +80,7 @@ struct ConfigTests {
 
     @Test func reportsTOMLSyntaxErrors() {
         #expect(throws: ConfigError.self) { try ConfigParser.parse("[general\nhotkey = 1") }
+        #expect(throws: ConfigError.self) { try ConfigParser.parse("[[[general]]") }
     }
 
     @Test func hotkeySerializationRoundTrips() throws {

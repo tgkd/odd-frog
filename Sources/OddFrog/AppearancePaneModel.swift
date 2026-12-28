@@ -9,12 +9,9 @@ final class AppearancePaneModel {
 
     @ObservationIgnored var onChange: ((OddFrogCore.Settings.Appearance) -> Void)?
 
-    let families: [String]
-
-    init() {
-        families = NSFontManager.shared.availableFontFamilies.sorted {
-            $0.localizedStandardCompare($1) == .orderedAscending
-        }
+    // Lazy: loading the font list takes several megabytes, and only the open Appearance pane needs it.
+    @ObservationIgnored private(set) lazy var families = NSFontManager.shared.availableFontFamilies.sorted {
+        $0.localizedStandardCompare($1) == .orderedAscending
     }
 
     func show(_ appearance: OddFrogCore.Settings.Appearance) {

@@ -5,7 +5,7 @@ let package = Package(
     name: "OddFrog",
     platforms: [.macOS(.v26)],
     dependencies: [
-        .package(url: "https://github.com/LebJe/TOMLKit", from: "0.6.0"),
+        .package(url: "https://github.com/mattt/swift-toml", from: "2.3.1"),
     ],
     targets: [
         .target(name: "OddFrogPluginAPI"),
@@ -24,11 +24,11 @@ let package = Package(
         .executableTarget(name: "OddFrogFiles", dependencies: ["FilesPluginCore", "OddFrogPluginAPI"], path: "Plugins/Files/Sources/OddFrogFiles"),
         .target(name: "TranslatePluginCore", dependencies: ["OddFrogPluginAPI"], path: "Plugins/Translate/Sources/TranslatePluginCore"),
         .target(name: "DicePluginCore", dependencies: ["OddFrogPluginAPI"], path: "Plugins/Dice/Sources/DicePluginCore"),
-        .target(name: "WorkflowsPluginCore", dependencies: ["OddFrogPluginAPI", .product(name: "TOMLKit", package: "TOMLKit")], path: "Plugins/Workflows/Sources/WorkflowsPluginCore"),
+        .target(name: "WorkflowsPluginCore", dependencies: ["OddFrogPluginAPI", .product(name: "TOML", package: "swift-toml")], path: "Plugins/Workflows/Sources/WorkflowsPluginCore"),
         .target(name: "OddFrogBuiltins", dependencies: ["BundledFeatures", "CalendarPluginCore", "RemindersPluginCore", "NotesPluginCore", "ChatPluginCore", "ClipboardPluginCore", "CharactersPluginCore", "FilesPluginCore", "TranslatePluginCore", "DicePluginCore", "WorkflowsPluginCore", "OddFrogCore", "OddFrogPluginAPI"]),
         .target(
             name: "OddFrogCore",
-            dependencies: ["OddFrogPluginAPI", "OddFrogHostServicesAPI", .product(name: "TOMLKit", package: "TOMLKit")]
+            dependencies: ["OddFrogPluginAPI", "OddFrogHostServicesAPI", .product(name: "TOML", package: "swift-toml")]
         ),
         .executableTarget(
             name: "OddFrog",
