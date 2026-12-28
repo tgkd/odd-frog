@@ -32,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var frecency = FrecencyStore(url: FrecencyStore.defaultURL)
     private let queryHistory = QueryHistoryStore()
     private let status = StatusMenu()
+    private let statusNotes = StatusNotes()
     private lazy var controller = LauncherViewController(icons: icons)
     lazy var panel = LauncherPanel(contentViewController: controller)
     private lazy var executor = ActionExecutor(config: config, frecency: frecency, notifier: notifier)
@@ -80,6 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wirePanel()
         wirePlugins()
         wireStatusMenu()
+        statusNotes.restore()
         wireHotkey()
         wireSignals()
         configWatcher.start(lastContents: try? Data(contentsOf: ConfigLoader.defaultPath)) { data in
@@ -626,11 +628,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
-            guard let request = NotifyURL(url) else {
+            if let request = NotifyURL(url) {
+                notifier.post(title: request.title ?? "Odd Frog", body: request.body)
+            } else if let request = StatusURL(url) {
+                statusNotes.handle(request)
+            } else {
                 Log.write("ignored URL: \(url.absoluteString.prefix(200))")
-                continue
             }
-            notifier.post(title: request.title ?? "Odd Frog", body: request.body)
         }
     }
 
@@ -656,6 +660,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func wireStatusMenu() {
         status.hotkey = config.general.hotkey
         status.onShow = { [weak self] in self?.togglePanel() }
+        statusNotes.onChange = { [weak self] in self?.status.notes = $0 }
+        status.scriptID = { [weak self] note in
+            self?.controller.items.first { $0.result.pluginID == "scripts" && note.belongs(toScriptAt: $0.result.item.id) }?.id
+        }
+        status.onOpenScript = { [weak self] in self?.showScript($0) }
+        status.onHideNotes = { [weak self] in self?.statusNotes.removeAll() }
         status.onSettings = { [weak self] in self?.showSettings() }
         status.onReloadConfig = { [weak self] in
             guard let self, let data = try? Data(contentsOf: ConfigLoader.defaultPath) else { return }
@@ -889,6 +899,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         inputSource.select(settings.launcher.inputSource)
         Log.write("panel shown key=\(panel.isKeyWindow) focus=\(focused) results=\(controller.results.count)")
         refreshWeightsIfStale()
+    }
+
+    private func showScript(_ id: String) {
+        guard let item = controller.items.first(where: { $0.id == id }) else { return }
+        showPanel()
+        controller.prefill(item)
     }
 
     private func hidePanel() {

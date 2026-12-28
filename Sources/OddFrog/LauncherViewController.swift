@@ -215,6 +215,12 @@ final class LauncherViewController: NSViewController, NSTextFieldDelegate, NSTab
         refresh()
     }
 
+    /// Leaves the cursor where the argument goes; Return still runs the item.
+    func prefill(_ item: LauncherItem) {
+        setQuery(completion(for: item))
+        if let row = results.firstIndex(where: { $0.item.id == item.id }) { select(row: row) }
+    }
+
     private func recallHistory(at index: Int) {
         guard history.indices.contains(index) else { return }
         setActiveTrigger(nil)
