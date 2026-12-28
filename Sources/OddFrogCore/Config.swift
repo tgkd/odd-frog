@@ -1,5 +1,5 @@
 import Foundation
-import TOMLKit
+import TOML
 
 public struct GeneralConfig: Sendable, Equatable {
     public var hotkey: Hotkey
@@ -81,8 +81,8 @@ public enum ConfigParser {
         let raw: RawConfig
         do {
             raw = try TOMLDecoder().decode(RawConfig.self, from: text)
-        } catch let error as TOMLParseError {
-            throw ConfigError.toml("\(error.source.begin.line):\(error.source.begin.column) \(error.description)")
+        } catch TOMLDecodingError.invalidSyntax(let line, let column, let message) {
+            throw ConfigError.toml("\(line):\(column) \(message)")
         } catch {
             throw ConfigError.toml(String(describing: error))
         }
@@ -161,7 +161,7 @@ public enum ConfigParser {
             }
             return entry
         }
-        return try TOMLEncoder().encode(Document(general: General(hotkey: config.general.hotkey.serialized, shell: config.general.shell, max_results: config.general.maxResults), commands: commands))
+        return try TOMLEncoder.sorted.encodeToString(Document(general: General(hotkey: config.general.hotkey.serialized, shell: config.general.shell, max_results: config.general.maxResults), commands: commands))
     }
 
     public static func expandTilde(_ path: String) -> String {

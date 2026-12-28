@@ -1,5 +1,5 @@
 import Foundation
-import TOMLKit
+import TOML
 
 public struct LinkDraft: Sendable {
     public var name: String
@@ -109,7 +109,7 @@ public enum LinkEditor {
         }
         guard case .url(let url) = command.action else { return "" }
         let value = Entry(id: command.stableID, name: command.name, aliases: command.aliases, url: URLTemplate.display(url), hotkey: command.hotkey?.serialized)
-        return "[[commands]]\n" + (try TOMLEncoder().encode(value)) + "\n\n"
+        return "[[commands]]\n" + (try TOMLEncoder.sorted.encodeToString(value)) + "\n\n"
     }
 
     private static func commandRanges(in text: String) throws -> [Range<String.Index>] {
@@ -123,7 +123,7 @@ public enum LinkEditor {
             // Parsing the prefix distinguishes real headers from header-shaped lines
             // inside multiline shell strings without inventing another TOML parser.
             if line.trimmingCharacters(in: .whitespaces).hasPrefix("["),
-               (try? TOMLTable(string: String(text[..<start]))) != nil {
+               (try? TOMLDecoder().decode(TOMLValue.self, from: String(text[..<start]))) != nil {
                 if let commandStart { ranges.append(commandStart..<start) }
                 let range = NSRange(line.startIndex..<line.endIndex, in: line)
                 commandStart = header.firstMatch(in: line, range: range) != nil ? start : nil

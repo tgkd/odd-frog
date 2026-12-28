@@ -1,5 +1,5 @@
 import Foundation
-import TOMLKit
+import TOML
 import OddFrogPluginAPI
 
 public struct PluginSettingDefinition: Codable, Sendable, Equatable {

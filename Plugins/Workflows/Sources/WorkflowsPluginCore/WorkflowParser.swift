@@ -1,16 +1,17 @@
 import Foundation
 import OddFrogPluginAPI
-import TOMLKit
+import TOML
 
 public enum WorkflowParser {
     public static func parse(_ text: String, file: URL) throws -> Workflow {
-        let table: TOMLTable
+        let table: [String: TOMLValue]
         do {
-            table = try TOMLTable(string: text)
-        } catch let error as TOMLParseError {
-            let position = error.source.begin
-            let reason = error.description.trimmingCharacters(in: CharacterSet(charactersIn: ". \n"))
-            throw failure("TOML syntax error at line \(position.line), column \(position.column): \(reason).")
+            table = try TOMLDecoder().decode([String: TOMLValue].self, from: text)
+        } catch TOMLDecodingError.invalidSyntax(let line, let column, let message) {
+            let reason = message.trimmingCharacters(in: CharacterSet(charactersIn: ". \n"))
+            throw failure("TOML syntax error at line \(line), column \(column): \(reason).")
+        } catch TOMLDecodingError.invalidData(let message) {
+            throw failure("Cannot read the file: \(message).")
         }
         let root = Fields(table: table)
         try root.rejectUnknown(allowed: ["id", "title", "keyword", "argument", "steps"])
@@ -31,7 +32,7 @@ public enum WorkflowParser {
         return Workflow(id: id, title: title, keyword: keyword, argument: argument, steps: steps, file: file)
     }
 
-    private static func parseArgument(_ table: TOMLTable) throws -> PluginArgument {
+    private static func parseArgument(_ table: [String: TOMLValue]) throws -> PluginArgument {
         let fields = Fields(table: table, keyPrefix: "argument.")
         try fields.rejectUnknown(allowed: ["placeholder", "optional"])
         return PluginArgument(placeholder: try fields.optionalString("placeholder") ?? "Input",
@@ -63,7 +64,7 @@ public enum WorkflowParser {
         "show": ["text"],
     ]
 
-    private static func parseStep(_ table: TOMLTable, position: Int) throws -> WorkflowStep {
+    private static func parseStep(_ table: [String: TOMLValue], position: Int) throws -> WorkflowStep {
         var fields = Fields(table: table, owner: "Step \(position + 1)")
         let id = try fields.optionalString("id")
         if let id {
@@ -118,8 +119,7 @@ public enum WorkflowParser {
 
     private static func parseTimeout(_ fields: Fields) throws -> Duration? {
         guard let value = fields.table["timeout"] else { return nil }
-        let seconds = value.int.map(Double.init) ?? value.double
-        guard let seconds, seconds.isFinite, seconds > 0 else {
+        guard let seconds = value.number, seconds.isFinite, seconds > 0 else {
             throw fields.failure("timeout must be a positive number of seconds.")
         }
         return .milliseconds(Int(seconds * 1000))
@@ -210,7 +210,7 @@ public enum WorkflowParser {
 }
 
 private struct Fields {
-    let table: TOMLTable
+    let table: [String: TOMLValue]
     var owner = ""
     var keyPrefix = ""
 
@@ -249,7 +249,7 @@ private struct Fields {
         return bool
     }
 
-    func optionalTable(_ key: String) throws -> TOMLTable? {
+    func optionalTable(_ key: String) throws -> [String: TOMLValue]? {
         guard let value = table[key] else { return nil }
         guard let table = value.table else { throw failure("\(name(key)) must be a table.") }
         return table
@@ -266,6 +266,20 @@ private struct Fields {
         return try array.map { element in
             guard let string = element.string else { throw failure("\(name(key)) must be a list of strings.") }
             return string
+        }
+    }
+}
+
+private extension TOMLValue {
+    var string: String? { if case .string(let value) = self { value } else { nil } }
+    var bool: Bool? { if case .boolean(let value) = self { value } else { nil } }
+    var array: [TOMLValue]? { if case .array(let value) = self { value } else { nil } }
+    var table: [String: TOMLValue]? { if case .table(let value) = self { value } else { nil } }
+    var number: Double? {
+        switch self {
+        case .integer(let value): Double(value)
+        case .float(let value): value
+        default: nil
         }
     }
 }
