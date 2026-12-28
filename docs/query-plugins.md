@@ -79,6 +79,7 @@ Settings definitions have `key`, `title`, `type`, and `default`. Types are `bool
 `number` (optional `minimum`/`maximum`), `choice` (required `choices`), `folders` (array of
 nonempty paths), and `secret`. The host validates defaults and edits. Invalid external edits retain
 the last valid settings. Providers receive all validated defaults and overrides in their context.
+A stored key that the manifest does not define is ignored, so an update may drop a setting.
 
 A `secret` is a string, such as an API key, that the host keeps in the macOS Keychain. Its
 `default` must be `""`. The value is never written to `settings.toml`; a plain-text value found

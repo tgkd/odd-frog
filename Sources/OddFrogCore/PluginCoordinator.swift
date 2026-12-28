@@ -524,7 +524,12 @@ import OddFrogPluginAPI
             }
         }
     }
+    /// Checks only what the update changes, so one plugin with a bad stored value neither blocks the settings
+    /// of the others nor its own switch-off.
     public func validateSettings(_ updated: [PluginSetting]) throws {
+        let packages = packages.filter {
+            $0.isEnabled(settings: updated) && $0.setting(in: updated) != $0.setting(in: settings)
+        }
         for package in packages { _ = try package.manifest.validatedSettings(package.setting(in: updated)?.values ?? [:]) }
         for package in packages {
             _ = try package.trigger(in: updated)

@@ -911,6 +911,39 @@ struct PluginTests {
         #expect(coordinator.failures.isEmpty)
         #expect(try await pid("two") != first)
     }
+    @Test @MainActor func leftoverOrBadStoredValueDoesNotBlockOtherSettings() throws {
+        let root = try temp(); defer { try? FileManager.default.removeItem(at: root) }
+        func package(_ id: String) throws -> PluginPackage {
+            PluginPackage(manifest: try PluginManifest.parse("""
+            id = "\(id)"
+            name = "\(id)"
+            version = "1"
+            api_version = 2
+            mode = "declarative"
+            [[settings]]
+            key = "count"
+            title = "Count"
+            type = "number"
+            default = 2
+            maximum = 5
+            """), directory: root.appendingPathComponent(id), bundled: true)
+        }
+        let old = try package("old"), bad = try package("bad"), other = try package("other")
+        func setting(_ package: PluginPackage, enabled: Bool = true, _ values: [String: JSONValue]) -> PluginSetting {
+            PluginSetting(id: package.manifest.id, enabled: enabled, source: package.source, values: values)
+        }
+        let stored = [setting(old, ["count": .number(3), "dropped": .string("")]), setting(bad, ["count": .number(9)])]
+        let coordinator = PluginCoordinator(services: HostServiceRegistry())
+        coordinator.reload(discovery: PluginDiscovery(packages: [old, bad, other]), settings: stored, storage: root)
+        defer { coordinator.stop() }
+        #expect(coordinator.failures["old"] == nil)
+        #expect(coordinator.failures["bad"] != nil)
+        #expect(try old.manifest.validatedSettings(["dropped": .string("")]) == ["count": .number(2)])
+
+        try coordinator.updateSettings(stored + [setting(other, ["count": .number(4)])])
+        try coordinator.validateSettings([stored[0], setting(bad, enabled: false, ["count": .number(9)])])
+        #expect(throws: (any Error).self) { try coordinator.validateSettings(stored + [setting(other, ["count": .number(6)])]) }
+    }
     @Test @MainActor func crashedBundledProviderStartsAgainUntilItKeepsCrashing() async throws {
         let root = try temp(); defer { try? FileManager.default.removeItem(at: root) }
         let source = """
