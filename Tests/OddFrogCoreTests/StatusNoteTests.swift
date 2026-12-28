@@ -27,6 +27,14 @@ struct StatusNoteTests {
         #expect(try parse("id=a&text=x&pid=42") == .show(StatusNote(id: "a", text: "x", pid: 42)))
     }
 
+    @Test func theIDNamesTheScript() throws {
+        let note = StatusNote(id: "awake", text: "x")
+        #expect(note.belongs(toScriptAt: "/scripts/awake.sh"))
+        #expect(note.belongs(toScriptAt: "/scripts/Awake"))
+        #expect(!note.belongs(toScriptAt: "/awake/other.sh"))
+        #expect(try parse("id=my_script") == .clear(id: "my_script"))
+    }
+
     @Test func missingTextOrPastEndTimeClearsThatID() throws {
         for query in ["id=a", "id=a&text=%20", "id=a&text=x&until=1800000000"] {
             #expect(try parse(query) == .clear(id: "a"))

@@ -34,7 +34,7 @@ final class StatusNotes {
         }
     }
 
-    func remove(id: String) {
+    private func remove(id: String) {
         update { $0.remove(id: id) }
     }
 

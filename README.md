@@ -154,7 +154,7 @@ open -g "odd-frog://status?id=build"
 
 | Field    | Meaning |
 |----------|---------|
-| `id`     | Required: lowercase letters, digits, dots and hyphens. A new text with the same `id` replaces the old one |
+| `id`     | Required: the script file name without the extension, in lowercase. A new text with the same `id` replaces the old one |
 | `text`   | Shown in the menu bar, cut to about 15 characters. Without it the URL clears the text with this `id` |
 | `detail` | Optional full text for the menu |
 | `until`  | Optional end time in Unix seconds, at most a year ahead |
@@ -163,8 +163,10 @@ open -g "odd-frog://status?id=build"
 Values are percent-encoded. A text with neither `until` nor `pid` disappears an hour after its last update. The
 others come back if Odd Frog restarts before they end.
 
-The menu bar shows the text whose `id` appeared last, and `+2` after it means two more. The menu lists them
-all; click one to clear it. Odd Frog keeps up to 10 texts and drops the oldest.
+The menu bar shows the text whose `id` appeared last, and `+2` after it means two more. The menu lists them all.
+Clicking one opens the launcher with its script, ready for an argument such as `stop`; nothing runs until you
+press Return. A text whose `id` matches no script in the script folders cannot be clicked. Hide Script Status removes the texts and
+does not stop the scripts. Odd Frog keeps up to 10 texts and drops the oldest.
 
 ### Signing and permissions
 

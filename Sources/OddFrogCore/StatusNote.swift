@@ -19,6 +19,11 @@ public struct StatusNote: Codable, Equatable, Sendable {
         self.pid = pid
         self.processStart = processStart
     }
+
+    /// The `id` names the script: `awake` belongs to `awake.sh`.
+    public func belongs(toScriptAt path: String) -> Bool {
+        URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent.lowercased() == id
+    }
 }
 
 /// `odd-frog://status?id=…&text=…&detail=…&until=<Unix seconds>&pid=…`. Without `text` it clears the note with that `id`.
@@ -39,7 +44,7 @@ public enum StatusURL: Equatable, Sendable {
             guard let raw = items.first(where: { $0.name == name })?.value else { return nil }
             return String(raw.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(Self.maxLength))
         }
-        guard let id = value("id"), id.wholeMatch(of: /[a-z0-9.-]{1,64}/) != nil else { return nil }
+        guard let id = value("id"), id.wholeMatch(of: /[a-z0-9._-]{1,64}/) != nil else { return nil }
         guard let text = value("text"), !text.isEmpty else {
             self = .clear(id: id)
             return

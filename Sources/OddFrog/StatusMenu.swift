@@ -21,8 +21,10 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             }
         }
     }
-    var onClearNote: ((String) -> Void)?
-    var onClearNotes: (() -> Void)?
+    /// The script a note belongs to, if the launcher has it.
+    var scriptID: ((StatusNote) -> String?)?
+    var onOpenScript: ((String) -> Void)?
+    var onHideNotes: (() -> Void)?
     var onCancelAction: (() -> Void)?
     var onRetryMigration: (() -> Void)?
     var onShow: (() -> Void)?
@@ -47,14 +49,15 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         if onRetryMigration != nil { menu.addItem(action("Retry Migration", #selector(retryMigration))) }
         if onCancelAction != nil { menu.addItem(action("Cancel Plugin Action", #selector(cancelAction))) }
         if !notes.isEmpty {
-            menu.addItem(.sectionHeader(title: "Script Status (click to clear)"))
+            menu.addItem(.sectionHeader(title: "Script Status"))
             for note in notes.reversed() {
-                let row = action(note.detail ?? note.text, #selector(clearNote))
+                let row = action(note.detail ?? note.text, #selector(openScript))
                 row.subtitle = note.id
-                row.representedObject = note.id
+                row.representedObject = scriptID?(note)
+                if row.representedObject == nil { row.action = nil }
                 menu.addItem(row)
             }
-            if notes.count > 1 { menu.addItem(action("Clear All Statuses", #selector(clearNotes))) }
+            menu.addItem(action("Hide Script Status", #selector(hideNotes)))
             menu.addItem(.separator())
         }
         let showItem = action("Show", #selector(show))
@@ -113,10 +116,10 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     }
 
     @objc private func cancelAction() { onCancelAction?(); onCancelAction = nil }
-    @objc private func clearNote(_ sender: NSMenuItem) {
-        if let id = sender.representedObject as? String { onClearNote?(id) }
+    @objc private func openScript(_ sender: NSMenuItem) {
+        if let id = sender.representedObject as? String { onOpenScript?(id) }
     }
-    @objc private func clearNotes() { onClearNotes?() }
+    @objc private func hideNotes() { onHideNotes?() }
     @objc private func retryMigration() { onRetryMigration?() }
     @objc private func show() { onShow?() }
     @objc private func openSettings() { onSettings?() }

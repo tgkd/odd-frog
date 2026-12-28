@@ -661,8 +661,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         status.hotkey = config.general.hotkey
         status.onShow = { [weak self] in self?.togglePanel() }
         statusNotes.onChange = { [weak self] in self?.status.notes = $0 }
-        status.onClearNote = { [weak self] in self?.statusNotes.remove(id: $0) }
-        status.onClearNotes = { [weak self] in self?.statusNotes.removeAll() }
+        status.scriptID = { [weak self] note in
+            self?.controller.items.first { $0.result.pluginID == "scripts" && note.belongs(toScriptAt: $0.result.item.id) }?.id
+        }
+        status.onOpenScript = { [weak self] in self?.showScript($0) }
+        status.onHideNotes = { [weak self] in self?.statusNotes.removeAll() }
         status.onSettings = { [weak self] in self?.showSettings() }
         status.onReloadConfig = { [weak self] in
             guard let self, let data = try? Data(contentsOf: ConfigLoader.defaultPath) else { return }
@@ -896,6 +899,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         inputSource.select(settings.launcher.inputSource)
         Log.write("panel shown key=\(panel.isKeyWindow) focus=\(focused) results=\(controller.results.count)")
         refreshWeightsIfStale()
+    }
+
+    private func showScript(_ id: String) {
+        guard let item = controller.items.first(where: { $0.id == id }) else { return }
+        showPanel()
+        controller.prefill(item)
     }
 
     private func hidePanel() {
